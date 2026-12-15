@@ -24,3 +24,12 @@ export const PROJECT_STATUS = {
 
 export type TaskStatusKey = keyof typeof TASK_STATUS;
 export type PriorityKey = keyof typeof PRIORITY;
+
+/** Seçim kutuları için düz etiket listeleri. */
+export const TASK_STATUS_LABELS = Object.fromEntries(
+  Object.entries(TASK_STATUS).map(([k, v]) => [k, v.label]),
+) as Record<TaskStatusKey, string>;
+export const PRIORITY_LABELS = Object.fromEntries(
+  Object.entries(PRIORITY).map(([k, v]) => [k, v.label]),
+) as Record<PriorityKey, string>;
+export type ProjectStatusKey = keyof typeof PROJECT_STATUS;

@@ -42,6 +42,7 @@ export const Errors = {
   forbidden: (msg = "Bu işlem için yetkiniz yok.") => new AppError("FORBIDDEN", msg),
   notFound: (what = "Kayıt") => new AppError("NOT_FOUND", `${what} bulunamadı.`),
   conflict: (msg: string) => new AppError("CONFLICT", msg),
+  validation: (msg: string, details?: unknown) => new AppError("VALIDATION_ERROR", msg, details),
   noActiveCompany: () =>
     new AppError("NO_ACTIVE_COMPANY", "Aktif bir şirket seçilmedi. Lütfen bir şirket oluşturun veya katılın."),
   rateLimited: (retryAfter: number) =>

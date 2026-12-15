@@ -106,6 +106,17 @@ MANAGER rolünün kapsamı `Team` / `TeamMember` tablolarıyla belirlenir (ekip 
 | `GET /api/invitations` | Bana gelen davetler |
 | `POST /api/invitations/:id/accept` | Daveti kimlikle kabul et |
 | `GET/POST /api/invitations/token/:token` | Davet önizleme / bağlantıyla kabul |
+| `GET/POST /api/projects` | Görünür projeler (`?status=`) / proje oluştur (MANAGER+) |
+| `GET/PATCH/DELETE /api/projects/:id` | Proje detayı / güncelle / sil (soft) |
+| `POST /api/projects/:id/members`, `DELETE …/members/:userId` | Proje üyesi ekle / çıkar |
+| `GET/POST /api/tasks` | Görevler (`scope, status, priority, projectId, assigneeId, q`) / oluştur |
+| `GET/PATCH/DELETE /api/tasks/:id` | Görev detayı / güncelle (durum, sıra, atama…) / sil |
+| `GET /api/tasks/:id/activity` | Görevin değişiklik geçmişi |
+| `GET/POST /api/work-logs`, `GET/PATCH/DELETE /api/work-logs/:id` | Kişisel iş kayıtları (`projectId, from, to, q`) |
+| `GET/POST /api/meetings`, `GET/PATCH/DELETE /api/meetings/:id` | Toplantılar (`when=upcoming\|past`) |
+| `POST /api/meetings/:id/notes`, `DELETE …/notes/:noteId` | Toplantı notları |
+| `POST /api/meetings/:id/tasks` | Toplantıdan görev oluştur |
+| `GET/POST /api/notes`, `PATCH/DELETE /api/notes/:id` | Notlar (`scope=mine\|company, q, projectId`) |
 
 ## 6. Davet güvenliği
 
@@ -162,6 +173,25 @@ Kararlar:
 - Parola değişikliği Better Auth `changePassword` ile yapılır (mevcut parola doğrulaması + scrypt). "Diğer oturumları kapat" seçildiğinde Better Auth yeni bir oturum açar; aktif şirket bağlamı yeni oturuma taşınır ve işlem `AuditLog`'a yazılır.
 - Oturum listesi token değerlerini asla döndürmez; kapatma işlemleri `userId` koşuluyla yapılır.
 - Profil fotoğrafı tarayıcıda 256×256 kare WebP'ye küçültülür, sunucuda biçim (PNG/JPEG/WebP) ve boyut (≤200 KB) yeniden doğrulanır ve `User.image`'da saklanır. SVG kabul edilmez (betik içerebilir). Ayrı dosya depolaması gerektiğinde (S3 vb.) yalnızca `setAvatar` değişir.
+
+## 8.4 İş yönetimi erişim kuralları (Aşama 3)
+
+Kimin neyi gördüğü tek dosyada tanımlıdır: `services/access.ts`. Servisler Prisma `where` koşullarını buradan alır; sayfa ve API katmanında ayrıca kural yazılmaz.
+
+| Kayıt | Kim görür | Kim değiştirir |
+| --- | --- | --- |
+| Proje | Sahip ve üyeler; ADMIN tümü | Sahip, OWNER rolündeki üye, ADMIN |
+| Görev | Atanan, oluşturan, projenin üyeleri, atananın **ekip lideri**; ADMIN tümü | Atanan, oluşturan, `task:assign` yetkisi olan, proje yöneticisi |
+| İş kaydı | Yalnızca sahibi (ADMIN dahil kimse) | Yalnızca sahibi |
+| Toplantı | Düzenleyen ve katılımcılar; ADMIN tümü | Düzenleyen ve ADMIN (notları tüm katılımcılar ekler) |
+| Not | Özel: yalnızca yazar. Şirket: tüm üyeler | Yalnızca yazar |
+
+- Görünmeyen kayıt `404` döner (varlığı sızdırılmaz); görünüp değiştirilemeyen kayıt `403` döner.
+- Atanan kişi, katılımcı ve proje üyesi kimlikleri istemciden gelir ama her zaman "bu şirketin aktif üyesi mi" diye doğrulanır (`assertActiveMembers`).
+- **Koşul birleştirme:** Görünürlük koşulları `OR` içerdiği için başka filtrelerle nesne yayma (`{...a, ...b}`) ile değil, `{ AND: [a, b] }` ile birleştirilir. Yayma, ikinci `OR`'un ilkini sessizce ezmesine yol açar (Aşama 3'te toplantı listesinde bulunup düzeltildi, regresyon testi var).
+- **Kanban sıralaması:** `Task.position` ondalıklı sayıdır. Kart iki kartın arasına bırakılınca yeni değer komşuların ortalaması olur; yalnızca taşınan kart güncellenir. Yeni görevler sütunun sonuna `max + 1024` ile eklenir.
+- **Etkinlik geçmişi:** `lib/activity.ts` değişiklikleri `{alan: [eski, yeni]}` biçiminde `ActivityLog`'a yazar; görev panelindeki geçmiş buradan okunur.
+- **Tarihler:** `datetime-local` girdileri `zonedToUtc` ile İstanbul saatinden UTC'ye çevrilir. Yalnızca gün içeren alanlar (iş kaydı tarihi, proje tarihleri) UTC gece yarısı olarak saklanır ve UTC'de biçimlenir; görev teslim tarihi İstanbul'da günün sonuna (23:59:59) ayarlanır.
 
 ## 9. Yapay zekâ mimarisi (Aşama 4'te uygulanacak)
 

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { CalendarDays, ClipboardList, FolderKanban, ListChecks, MapPin, Users } from "lucide-react";
 import type { ReactNode } from "react";
 import { EmptyState } from "@/components/feedback/empty-state";
@@ -49,7 +50,8 @@ export function TaskList({ tasks, empty, overdue = false }: { tasks: TaskRow[]; 
   return (
     <ul className="divide-y">
       {tasks.map((t) => (
-        <li key={t.id} className="flex items-center gap-3 px-5 py-3">
+        <li key={t.id}>
+          <Link href={`/gorevler?gorev=${t.id}`} className="flex items-center gap-3 px-5 py-3 transition-colors hover:bg-muted/50">
           <span className={cn("size-2 shrink-0 rounded-full", PRIORITY[t.priority].dot)} title={`Öncelik: ${PRIORITY[t.priority].label}`} />
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium">{t.title}</p>
@@ -63,6 +65,7 @@ export function TaskList({ tasks, empty, overdue = false }: { tasks: TaskRow[]; 
           <Badge variant="secondary" className={cn("hidden shrink-0 border-0 sm:inline-flex", TASK_STATUS[t.status].tone)}>
             {TASK_STATUS[t.status].label}
           </Badge>
+          </Link>
         </li>
       ))}
     </ul>
@@ -76,7 +79,8 @@ export function ProjectProgressList({ projects }: { projects: DashboardData["pro
   return (
     <ul className="divide-y">
       {projects.map((p) => (
-        <li key={p.id} className="px-5 py-3.5">
+        <li key={p.id}>
+          <Link href={`/projeler/${p.id}`} className="block px-5 py-3.5 transition-colors hover:bg-muted/50">
           <div className="flex items-baseline justify-between gap-2">
             <p className="truncate text-sm font-medium">{p.name}</p>
             <span className="shrink-0 text-xs font-medium tabular-nums">%{p.progress}</span>
@@ -86,6 +90,7 @@ export function ProjectProgressList({ projects }: { projects: DashboardData["pro
             {p.doneTasks}/{p.totalTasks} görev tamamlandı
             {p.endDate && ` · Bitiş ${dateOnlyFmt.format(p.endDate)}`}
           </p>
+          </Link>
         </li>
       ))}
     </ul>
@@ -99,7 +104,8 @@ export function UpcomingMeetings({ meetings }: { meetings: DashboardData["upcomi
   return (
     <ul className="divide-y">
       {meetings.map((m) => (
-        <li key={m.id} className="flex gap-3 px-5 py-3">
+        <li key={m.id}>
+          <Link href={`/toplantilar/${m.id}`} className="flex gap-3 px-5 py-3 transition-colors hover:bg-muted/50">
           <div className="grid w-12 shrink-0 place-items-center rounded-lg bg-accent py-1.5 text-accent-foreground">
             <span className="text-[10px] uppercase">{dateFmt.format(m.startsAt).split(" ")[1]}</span>
             <span className="text-base leading-none font-semibold">{dateFmt.format(m.startsAt).split(" ")[0]}</span>
@@ -123,6 +129,7 @@ export function UpcomingMeetings({ meetings }: { meetings: DashboardData["upcomi
               )}
             </p>
           </div>
+          </Link>
         </li>
       ))}
     </ul>

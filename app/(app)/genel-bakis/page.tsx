@@ -88,7 +88,15 @@ async function Dashboard() {
           </div>
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            <WidgetCard title="Devam eden görevler" description="Size atanan, üzerinde çalışılan veya bekleyen">
+            <WidgetCard
+              title="Devam eden görevler"
+              description="Size atanan, üzerinde çalışılan veya bekleyen"
+              action={
+                <Link href="/gorevler?kapsam=mine" className="text-xs font-medium text-muted-foreground hover:text-foreground">
+                  Tümü
+                </Link>
+              }
+            >
               <TaskList tasks={data.inProgressTasks} empty="Devam eden göreviniz yok" />
             </WidgetCard>
             <WidgetCard title="Geciken görevler" description="Teslim tarihi geçmiş, tamamlanmamış">
@@ -100,7 +108,14 @@ async function Dashboard() {
             <WidgetCard title="Aktif projeler" description="Görev tamamlanma oranına göre ilerleme">
               <ProjectProgressList projects={data.projects} />
             </WidgetCard>
-            <WidgetCard title="Son iş kayıtlarım">
+            <WidgetCard
+              title="Son iş kayıtlarım"
+              action={
+                <Link href="/is-kayitlari" className="text-xs font-medium text-muted-foreground hover:text-foreground">
+                  Tümü
+                </Link>
+              }
+            >
               <RecentWorkLogs logs={data.recentWorkLogs} />
             </WidgetCard>
           </div>

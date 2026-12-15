@@ -34,7 +34,10 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
         <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b bg-background/85 px-4 backdrop-blur supports-[backdrop-filter]:bg-background/70">
           <SidebarTrigger className="-ml-1" aria-label="Menüyü aç/kapat" />
           <Separator orientation="vertical" className="mr-1 data-[orientation=vertical]:h-4" />
-          <PageTitle />
+          {/* usePathname dinamik rotalarda (ör. /toplantilar/[id]) çalışma anında belli olur → Suspense gerekir. */}
+          <Suspense fallback={<Skeleton className="h-4 w-28" />}>
+            <PageTitle />
+          </Suspense>
           <div className="ml-auto flex items-center gap-1">
             <Suspense fallback={<Skeleton className="size-8 rounded-md" />}>
               <HeaderBell />

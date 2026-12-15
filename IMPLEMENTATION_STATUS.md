@@ -1,16 +1,78 @@
 # Uygulama Durumu
 
-Son güncelleme: 15 Aralık 2026 · Geçici ürün adı: **Project AI Assistant**
+Son güncelleme: 15 Aralık 2026 (Aşama 3) · Geçici ürün adı: **Project AI Assistant**
 
 | Aşama | Kapsam | Durum |
 | --- | --- | --- |
 | 1 | Temel altyapı | ✅ Tamamlandı |
 | 2 | Profesyonel arayüz (sidebar, dashboard, ayarlar) | ✅ Tamamlandı |
-| 3 | İş yönetimi (iş kayıtları, görevler, projeler, toplantılar, notlar) | ⏳ Sıradaki |
-| 4 | Yapay zekâ (OpenAI + Gemini, analiz, asistan, raporlama) | ⬜ |
+| 3 | İş yönetimi (iş kayıtları, görevler, projeler, toplantılar, notlar) | ✅ Tamamlandı |
+| 4 | Yapay zekâ (OpenAI + Gemini, analiz, asistan, raporlama) | ⏳ Sıradaki |
 | 5 | Şirket yönetimi (admin paneli) | ⬜ |
 | 6 | AI maliyet yönetimi | ⬜ |
 | 7 | Son dokunuşlar (PDF, bildirimler, testler, production) | ⬜ |
+
+---
+
+## Aşama 3 — İş yönetimi ✅
+
+### Tamamlananlar
+
+**Görevler (`/gorevler`)**
+- Liste ve Kanban görünümü; filtreler URL'de tutulur (kapsam, durum, öncelik, proje, sorumlu, arama), bağlantı paylaşılabilir
+- Kanban'da sürükle-bırak (fare, dokunmatik, klavye) + her kartta erişilebilir "Taşı" menüsü; sıra ve durum kalıcıdır
+- Görev detay paneli: düzenleme (yalnızca değişen alanlar gönderilir), toplantı/iş kaydı bağlantıları, değişiklik geçmişi, silme
+- Atama kuralları: çalışan yalnızca kendine, yönetici/admin şirketteki aktif üyelere atar; atanan kişiye bildirim gider
+- Gecikmiş görevler kırmızıyla işaretlenir; `?gorev=<id>` bağlantısı görevi doğrudan açar
+
+**Projeler (`/projeler`, `/projeler/[id]`)**
+- Durum filtreli proje kartları (ilerleme, üye avatarları), oluşturma/düzenleme/silme (soft delete)
+- Detay: ilerleme ve görev istatistikleri, sekmeler (görevler · toplantılar · iş kayıtlarım · üyeler), üye ekleme/çıkarma (sahip çıkarılamaz)
+
+**İş kayıtları (`/is-kayitlari`)**
+- Kullanıcının kendi metni olduğu gibi saklanır; tamamlanan / bekleyen işler satır satır girilir (Enter yeni satır açar)
+- Proje, tarih aralığı ve metin araması; kayıtlar güne göre gruplanır
+- Bekleyen bir madde tek tıkla göreve dönüştürülür (görev iş kaydına bağlanır, kayıtta "N görev oluşturuldu" görünür)
+- İş kayıtları yalnızca sahibine görünür (admin dahil). AI analizi Aşama 4'te bağlanacak.
+
+**Toplantılar (`/toplantilar`, `/toplantilar/[id]`)**
+- Yaklaşan / geçmiş sekmeleri; devam eden toplantı "yaklaşan"da kalır. Saatler İstanbul saatine göre girilir.
+- Katılımcı seçici (düzenleyen her zaman katılımcıdır), proje bağlantısı, gündem
+- Detay: kararlar (yalnızca düzenleyen değiştirir), not akışı (katılımcılar ekler, herkes kendi notunu siler), toplantıdan görev oluşturma
+
+**Notlar (`/notlar`)**
+- Tümü / Notlarım / Şirket notları sekmeleri, arama, kart görünümü, tam metin önizleme
+- Varsayılan görünürlük **Özel**: özel notlar yöneticiler ve admin dahil kimseye açılmaz
+- Yalnızca yazar düzenler, siler ve sabitler
+
+**Ortak**
+- Tüm değişiklikler `ActivityLog`'a alan bazlı fark (`{alan: [eski, yeni]}`) olarak yazılır
+- Dashboard satırları ilgili görev / proje / toplantı sayfasına bağlandı
+- Erişim kuralları tek dosyada: `services/access.ts` (bkz. ARCHITECTURE.md §8.4)
+
+**Bulunan ve düzeltilen güvenlik hatası:** Toplantı listesinde tarih filtresinin `OR` koşulu, nesne yayma (`...`) nedeniyle görünürlük koşulunun `OR`'unu eziyordu; çalışanlar katılmadıkları toplantıları görebiliyordu. Tüm görünürlük sorguları `AND: [...]` ile birleştirilecek şekilde değiştirildi ve regresyon testi eklendi.
+
+### Doğrulama
+
+| Kontrol | Sonuç |
+| --- | --- |
+| `npm run typecheck` | ✅ Hatasız |
+| `npm run lint` | ✅ Hatasız |
+| `npm run build` | ✅ Başarılı (tüm sayfalar Partial Prerender) |
+| `npm test` | ✅ 86/86 test geçti (11 dosya) |
+| Tarayıcıda manuel kontrol (çalışan rolü) | ✅ Proje listesi, görev listesi ve filtreler, Kanban sürükle-bırak (yenileme sonrası kalıcı), görev paneli ve geçmiş, iş kaydı oluşturma, bekleyen maddeyi göreve dönüştürme, toplantı listesi ve detayı, toplantı notu ekleme, notlar sayfası, mobil görünüm (375 px, yatay taşma yok) |
+
+Yönetici ve admin rollerinin kuralları entegrasyon testleriyle doğrulandı; bu aşamada tarayıcıda yalnızca çalışan rolüyle gezildi.
+
+Yeni test dosyaları:
+- `tests/integration/work.test.ts` (17 senaryo): proje görünürlüğü, atama yetkisi, şirketler arası atama engeli, ekip liderinin ekip görevlerini görmesi, iş kaydı gizliliği, toplantı görünürlüğü (OR regresyonu), karar/not yetkileri, özel notların admin'e kapalı olması
+- `tests/unit/dates.test.ts`: form tarih dönüşümleri (`zonedToUtc`, gün sonu, form değerleri)
+
+### Bilinen sınırlamalar
+
+- Teslim tarihi yaklaşan görev ve toplantı hatırlatma bildirimleri zamanlanmış iş gerektirir (Aşama 7).
+- Görev listesi tek seferde en fazla 500 görev getirir; sayfalama Aşama 7'de.
+- Kanban'da aynı anda iki kişi aynı sütunu sıralarsa son yazan kazanır (gerçek zamanlı senkronizasyon yok).
 
 ---
 
@@ -66,8 +128,8 @@ Yeni test dosyaları:
 
 - E-posta değiştirme, doğrulama e-postası altyapısı gelene kadar kapalı.
 - Bildirimler sayfa yenilendiğinde/gezinildiğinde güncellenir; anlık (WebSocket) bildirim yok.
-- Görev atama, teslim tarihi ve toplantı hatırlatma bildirimlerini üreten tetikleyiciler Aşama 3/7'de eklenecek (şu an seed ve davetler bildirim üretir).
-- Dashboard'daki görev ve toplantı satırları henüz detay sayfasına bağlanmıyor (Aşama 3'te).
+- Görev atama bildirimi Aşama 3'te eklendi; teslim tarihi ve toplantı hatırlatmaları Aşama 7'de.
+- Dashboard satırlarının detay sayfalarına bağlanması Aşama 3'te tamamlandı.
 
 ---
 
@@ -148,14 +210,12 @@ Test dosyaları:
 
 ---
 
-## Sıradaki: Aşama 3 — İş yönetimi
+## Sıradaki: Aşama 4 — Yapay zekâ
 
-- Akıllı iş kayıtları: oluşturma, düzenleme, listeleme, filtreleme (AI analizi Aşama 4'te bağlanacak)
-- Görevler: liste ve Kanban görünümü, sürükle-bırak durum değişikliği, atama, öncelik, teslim tarihi
-- Projeler: oluşturma, üyeler, ilerleme, proje detayında görevler / toplantılar / iş kayıtları
-- Toplantılar: katılımcılar, notlar, kararlar, toplantıdan görev oluşturma
-- Notlar: özel / şirket görünürlüğü (özel notlar yöneticiye açılmaz), sabitleme
-- Görev atama bildirimleri ve etkinlik geçmişi (`ActivityLog`)
+- Sağlayıcıdan bağımsız AI servisi (OpenAI + Gemini, `AI_PROVIDER` ile seçim), retry/backoff, kullanım kaydı
+- İş kaydı analizi: metinden özet, tamamlanan/bekleyen işler, görev önerileri (Zod ile doğrulanmış çıktı, kullanıcı onayıyla kaydedilir)
+- AI asistanı: kullanıcının yetkili olduğu kayıtlar üzerinden kaynaklı cevap
+- Gerçek API anahtarı yoksa sağlayıcı "yapılandırılmadı" durumunu açıkça gösterir; canlı test yapılmadığı belirtilir
 
 ## Dış bağlantılar / API anahtarları
 

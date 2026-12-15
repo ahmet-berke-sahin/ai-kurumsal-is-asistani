@@ -40,11 +40,11 @@ export const NAVIGATION: NavGroup[] = [
     label: "Çalışma alanı",
     items: [
       { title: "Genel Bakış", href: "/genel-bakis", icon: LayoutDashboard, available: true },
-      { title: "İş Kayıtlarım", href: "/is-kayitlari", icon: ClipboardList, available: false, stage: 3 },
-      { title: "Görevler", href: "/gorevler", icon: ListChecks, available: false, stage: 3 },
-      { title: "Projeler", href: "/projeler", icon: FolderKanban, available: false, stage: 3 },
-      { title: "Toplantılar", href: "/toplantilar", icon: CalendarDays, available: false, stage: 3 },
-      { title: "Notlar", href: "/notlar", icon: NotebookPen, available: false, stage: 3 },
+      { title: "İş Kayıtlarım", href: "/is-kayitlari", icon: ClipboardList, available: true },
+      { title: "Görevler", href: "/gorevler", icon: ListChecks, available: true },
+      { title: "Projeler", href: "/projeler", icon: FolderKanban, available: true },
+      { title: "Toplantılar", href: "/toplantilar", icon: CalendarDays, available: true },
+      { title: "Notlar", href: "/notlar", icon: NotebookPen, available: true },
     ],
   },
   {

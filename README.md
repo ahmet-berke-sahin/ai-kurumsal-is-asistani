@@ -120,6 +120,7 @@ lib/
   security/          Rate limiting
   api/               API yardımcıları (hata biçimi, doğrulama)
 services/            İş mantığı (Next.js'ten bağımsız, test edilebilir)
+  access.ts          Görünürlük ve yetki kuralları (projeler, görevler, toplantılar)
 prisma/              Şema, migration'lar ve seed
 scripts/             Geliştirme betikleri (yerel PostgreSQL)
 tests/               Birim ve entegrasyon testleri

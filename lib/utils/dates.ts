@@ -73,3 +73,37 @@ const dayLabelFmt = new Intl.DateTimeFormat("tr-TR", { weekday: "short", timeZon
 export function shortWeekday(date: Date) {
   return dayLabelFmt.format(date);
 }
+
+/** Saat dilimindeki yerel tarih-saati (ör. "2026-12-16T10:30") UTC Date'e çevirir. */
+export function zonedToUtc(local: string, timeZone = TZ) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/.exec(local);
+  if (!m) throw new RangeError("Geçersiz tarih");
+  const [, y, mo, d, h = "0", mi = "0"] = m;
+  const asUtc = Date.UTC(Number(y), Number(mo) - 1, Number(d), Number(h), Number(mi));
+  // Önce kaba tahmin, sonra o andaki gerçek farkla düzelt (yaz saati geçişlerinde de doğru).
+  const guess = asUtc - tzOffsetMinutes(new Date(asUtc), timeZone) * 60000;
+  return new Date(asUtc - tzOffsetMinutes(new Date(guess), timeZone) * 60000);
+}
+
+/** PostgreSQL DATE sütunu için "YYYY-MM-DD" → UTC gece yarısı. */
+export function dateOnlyFromInput(value: string) {
+  return new Date(`${value}T00:00:00.000Z`);
+}
+
+/** Teslim tarihi: seçilen günün saat dilimindeki sonu (23:59:59). */
+export function endOfDayFromInput(value: string, timeZone = TZ) {
+  return new Date(zonedToUtc(value, timeZone).getTime() + 86_400_000 - 1000);
+}
+
+/** <input type="date"> değeri (saat dilimine göre). */
+export function toDateInput(date: Date | string | null | undefined) {
+  return date ? dayKey(new Date(date)) : "";
+}
+
+/** <input type="datetime-local"> değeri (saat dilimine göre). */
+export function toDateTimeInput(date: Date | string | null | undefined, timeZone = TZ) {
+  if (!date) return "";
+  const d = new Date(date);
+  const local = new Date(d.getTime() + tzOffsetMinutes(d, timeZone) * 60000);
+  return local.toISOString().slice(0, 16);
+}
