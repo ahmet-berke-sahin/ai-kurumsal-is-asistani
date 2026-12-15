@@ -5,12 +5,69 @@ Son güncelleme: 15 Aralık 2026 · Geçici ürün adı: **Project AI Assistant*
 | Aşama | Kapsam | Durum |
 | --- | --- | --- |
 | 1 | Temel altyapı | ✅ Tamamlandı |
-| 2 | Profesyonel arayüz (sidebar, dashboard, ayarlar) | ⏳ Sıradaki |
-| 3 | İş yönetimi (iş kayıtları, görevler, projeler, toplantılar, notlar) | ⬜ |
+| 2 | Profesyonel arayüz (sidebar, dashboard, ayarlar) | ✅ Tamamlandı |
+| 3 | İş yönetimi (iş kayıtları, görevler, projeler, toplantılar, notlar) | ⏳ Sıradaki |
 | 4 | Yapay zekâ (OpenAI + Gemini, analiz, asistan, raporlama) | ⬜ |
 | 5 | Şirket yönetimi (admin paneli) | ⬜ |
 | 6 | AI maliyet yönetimi | ⬜ |
 | 7 | Son dokunuşlar (PDF, bildirimler, testler, production) | ⬜ |
+
+---
+
+## Aşama 2 — Profesyonel arayüz ✅
+
+### Tamamlananlar
+
+**Uygulama kabuğu**
+- Sol menü: şirket değiştirici, gruplu navigasyon (Çalışma alanı, Yapay zekâ, Yönetim, Hesap), kullanıcı menüsü
+- Menü role göre filtrelenir; henüz geliştirilmemiş modüller devre dışı ve "Yakında · Aşama N" ipucuyla gösterilir
+- Masaüstünde ikon moduna daraltma, mobil/tablette soldan açılan çekmece (bağlantıya tıklayınca kapanır)
+- Üst bar: menü düğmesi, sayfa başlığı, okunmamış sayılı bildirim zili (son bildirimler, tümünü okundu yap)
+- Ortak bileşenler: `PageHeader`, `EmptyState`, durum/öncelik etiketleri (`lib/labels.ts`)
+
+**Dashboard (`/genel-bakis`) — tamamen gerçek verilerle**
+- Bugün tamamlanan, devam eden, bekleyen, geciken görev ve aktif proje kartları
+- Son 7 günün tamamlanan görev ve iş kaydı grafiği (Recharts)
+- Yaklaşan toplantılar (7 gün), devam eden ve geciken görevler, proje ilerlemesi, son iş kayıtları
+- İstanbul saatine göre gün sınırları ve saate göre selamlama
+- Verisi olmayan kullanıcılar için başlangıç rehberi (adımlar gerçek duruma göre işaretlenir)
+
+**Bildirimler (`/bildirimler`)**
+- Tümü / Okunmamış sekmeleri, imleçli sayfalama ("Daha fazla göster"), okundu/okunmadı geçişi, tümünü okundu yap
+- Bildirim tercihlerine uyan merkezi `notify()` servisi (davet bildirimleri de buna taşındı)
+
+**Ayarlar (`/ayarlar`)**
+- Profil: ad soyad, unvan, profil fotoğrafı yükleme/kaldırma (tarayıcıda kırpma + sunucuda doğrulama)
+- Güvenlik: parola değiştirme (diğer oturumları kapatma seçeneği), açık oturumların listesi ve kapatılması
+- Bildirim tercihleri: tür bazında aç/kapat (AI bütçe uyarısı yalnızca yetkili rollerde)
+
+**Demo verileri:** 4 proje, 23 görev, 15 iş kaydı (spesifikasyondaki örnek metin dahil), 6 toplantı, notlar ve bildirimler. Tarihler seed gününe göre hesaplanır.
+
+**Düzeltmeler:** mobilde yatay taşma (grid öğelerinin daralması), Suspense içindeki sidebar'ın mobil hydration uyuşmazlığı, shadcn bileşenlerinde React 19 lint kurallarına uyum.
+
+### Doğrulama
+
+| Kontrol | Sonuç |
+| --- | --- |
+| `npm run typecheck` | ✅ Hatasız |
+| `npm run lint` | ✅ Hatasız |
+| `npm run build` | ✅ Başarılı (tüm sayfalar Partial Prerender) |
+| `npm test` | ✅ 65/65 test geçti (10 dosya) |
+| Tarayıcıda manuel kontrol | ✅ Admin ve çalışan dashboard'u (değerler seed ile birebir), bildirim zili ve sayfası, profil güncelleme, fotoğraf yükleme, mobil menü (375 px), ayarlar sekmeleri |
+| API kontrolleri (tarayıcıdan) | ✅ Yanlış parola → 422, parola değişimi sonrası oturum ve aktif şirket korunuyor, mevcut oturumu silme → 409, yabancı oturum → 404, bilinmeyen tercih alanı → 422 |
+
+Yeni test dosyaları:
+- `tests/integration/notifications.test.ts`: şirket bazlı görünürlük, başkasının bildirimi, tercihler, sayfalama
+- `tests/integration/user.test.ts`: profil, oturum listesi (token sızmaz), oturum kapatma izolasyonu
+- `tests/integration/dashboard.test.ts`: kullanıcı/şirket kapsamı, İstanbul gün sınırı, proje ilerlemesi, toplantı/iş kaydı kapsamı
+- `tests/unit/dates.test.ts`, `tests/unit/account-validation.test.ts`
+
+### Bilinen sınırlamalar
+
+- E-posta değiştirme, doğrulama e-postası altyapısı gelene kadar kapalı.
+- Bildirimler sayfa yenilendiğinde/gezinildiğinde güncellenir; anlık (WebSocket) bildirim yok.
+- Görev atama, teslim tarihi ve toplantı hatırlatma bildirimlerini üreten tetikleyiciler Aşama 3/7'de eklenecek (şu an seed ve davetler bildirim üretir).
+- Dashboard'daki görev ve toplantı satırları henüz detay sayfasına bağlanmıyor (Aşama 3'te).
 
 ---
 
@@ -58,7 +115,7 @@ Son güncelleme: 15 Aralık 2026 · Geçici ürün adı: **Project AI Assistant*
 - Giriş ve kayıt ekranları (marka paneli + form, doğrulama, Türkçe hata mesajları)
 - Başlangıç ekranı: şirket oluştur / bekleyen davetler / davet bağlantısı yapıştır
 - Davet sayfası (`/davet/[token]`): önizleme, kayıt/giriş yönlendirmesi, kabul
-- Üst bar: şirket değiştirici, kullanıcı menüsü
+- Üst bar: şirket değiştirici, kullanıcı menüsü (Aşama 2'de sol menüye taşındı)
 - Genel bakış (gerçek şirket/rol/çalışan verisi)
 - Çalışanlar sayfası: üye listesi, davet oluşturma (bağlantı kopyalama), rol/durum yönetimi, davet iptali
 - Yükleniyor iskeletleri, hata ekranı, 404 sayfası, toast bildirimleri
@@ -88,17 +145,17 @@ Test dosyaları:
 - E-posta gönderimi yok: davet bağlantıları yöneticiye gösterilir, e-posta doğrulaması kapalı.
 - Uygulama API rate limiter'ı bellek içinde; çoklu sunucu kurulumunda Redis'e taşınmalı.
 - Yerel PostgreSQL `C` yerel ayarıyla çalışır: veritabanı düzeyinde Türkçe alfabetik sıralama yok.
-- Profil fotoğrafı, şifre değiştirme ve bildirim tercihleri arayüzü Aşama 2'de (Ayarlar).
 
 ---
 
-## Sıradaki: Aşama 2 — Profesyonel arayüz
+## Sıradaki: Aşama 3 — İş yönetimi
 
-- Sol navigasyon menüsü (Genel Bakış, İş Kayıtlarım, Görevler, Projeler, Toplantılar, Notlar, AI Asistanı, Raporlar, Bildirimler, Ayarlar + yönetici bölümleri)
-- Mobil/tablet için daraltılabilir menü
-- Dashboard düzeni ve boş durum (empty state) ekranları
-- Kullanıcı ayarları: profil, şifre değiştirme, bildirim tercihleri
-- Henüz geliştirilmemiş modüllere sahte buton koyulmayacak: menü öğeleri ilgili modül hazır oldukça etkinleşecek
+- Akıllı iş kayıtları: oluşturma, düzenleme, listeleme, filtreleme (AI analizi Aşama 4'te bağlanacak)
+- Görevler: liste ve Kanban görünümü, sürükle-bırak durum değişikliği, atama, öncelik, teslim tarihi
+- Projeler: oluşturma, üyeler, ilerleme, proje detayında görevler / toplantılar / iş kayıtları
+- Toplantılar: katılımcılar, notlar, kararlar, toplantıdan görev oluşturma
+- Notlar: özel / şirket görünürlüğü (özel notlar yöneticiye açılmaz), sabitleme
+- Görev atama bildirimleri ve etkinlik geçmişi (`ActivityLog`)
 
 ## Dış bağlantılar / API anahtarları
 

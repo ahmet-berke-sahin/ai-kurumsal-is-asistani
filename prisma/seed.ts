@@ -6,13 +6,14 @@
  * - "Nova Teknoloji" demo şirketini ve 4 çalışanını oluşturur.
  * - Demo şirketi `isDemo = true` ile işaretlenir; gerçek verilerle karışmaz.
  * - Betik tekrar çalıştırılabilir (idempotent): mevcut demo şirketini silip yeniden kurar.
- * - Projeler, görevler, iş kayıtları ve toplantılar Aşama 3'te eklenecek.
+ * - Örnek projeler, görevler, iş kayıtları, toplantılar, notlar ve bildirimler oluşturur (seed-work.ts).
  */
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { hashPassword } from "better-auth/crypto";
 import { PrismaClient, type CompanyRole } from "../lib/generated/prisma/client";
+import { seedWorkData } from "./seed-work";
 
 if (process.env.NODE_ENV === "production" && process.env.ALLOW_DEMO_SEED !== "true") {
   console.error("Demo seed production ortamında çalıştırılamaz.");
@@ -92,11 +93,19 @@ async function main() {
     }
   }
 
+  const work = await seedWorkData(prisma, company.id, team.id, {
+    selin: userIds.get("selin@nova.test")!,
+    mert: userIds.get("mert@nova.test")!,
+    burak: userIds.get("burak@nova.test")!,
+    zeynep: userIds.get("zeynep@nova.test")!,
+  });
+
   await prisma.auditLog.create({
     data: { companyId: company.id, actorId: adminId, action: "demo.seed", entityType: "Company", entityId: company.id },
   });
 
   console.log("\n✔ Demo şirketi hazır: Nova Teknoloji");
+  console.log(`  ${work.projects} proje · ${work.tasks} görev · ${work.workLogs} iş kaydı · ${work.meetings} toplantı`);
   console.log("  Demo hesapları (parola: Demo1234!):");
   for (const u of DEMO_USERS) console.log(`   - ${u.email.padEnd(20)} ${u.role.padEnd(9)} ${u.jobTitle}`);
 }

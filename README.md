@@ -86,6 +86,8 @@ npm run start   # production sunucusu
 | `burak@nova.test` | EMPLOYEE | Yazılım Geliştirici |
 | `zeynep@nova.test` | EMPLOYEE | UI/UX Tasarımcısı |
 
+Seed ayrıca örnek veriler oluşturur: 4 proje, 23 görev, 15 iş kaydı, 6 toplantı, notlar ve bildirimler. Tarihler seed'in çalıştığı güne göre hesaplanır; dashboard her zaman güncel görünür. Seed'i tekrar çalıştırmak yalnızca demo şirketini silip yeniden oluşturur.
+
 Demo şirketi veritabanında `isDemo = true` ile işaretlenir. Seed betiği production ortamında çalışmayı reddeder.
 
 ## Testler ve kalite kontrolleri
@@ -107,7 +109,8 @@ app/                 Sayfalar ve API route'ları (App Router)
   (app)/             Oturum gerektiren uygulama alanı
   api/               REST API uç noktaları
 components/          Arayüz bileşenleri (ui/ = shadcn/ui)
-config/              Merkezi uygulama / marka yapılandırması
+config/              Merkezi yapılandırma (marka, saat dilimi, menü)
+hooks/               React hook'ları
 lib/
   auth/              Better Auth yapılandırması ve oturum katmanı
   db/                Prisma istemcisi

@@ -3,9 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Building2, Check, ChevronsUpDown, Loader2, Plus } from "lucide-react";
+import { Check, ChevronsUpDown, Loader2, Plus } from "lucide-react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -14,14 +13,20 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from "@/components/ui/sidebar";
 import { api } from "@/lib/api/client";
 import { ROLE_LABELS, type Role } from "@/lib/permissions/roles";
+import { initials } from "@/lib/utils/initials";
 
-type CompanyOption = { id: string; name: string; role: Role };
+export type CompanyOption = { id: string; name: string; role: Role; logoUrl: string | null };
 
-/** Kullanıcının üye olduğu şirketler arasında geçiş. Sunucu üyeliği doğrular. */
+/**
+ * Sidebar üstündeki şirket değiştirici.
+ * Seçilen companyId sunucuya yalnızca bir "istek" olarak gider; sunucu üyeliği doğrular.
+ */
 export function CompanySwitcher({ companies, activeId }: { companies: CompanyOption[]; activeId: string }) {
   const router = useRouter();
+  const { isMobile } = useSidebar();
   const [switchingId, setSwitchingId] = useState<string | null>(null);
   const active = companies.find((c) => c.id === activeId);
 
@@ -30,6 +35,7 @@ export function CompanySwitcher({ companies, activeId }: { companies: CompanyOpt
     setSwitchingId(id);
     try {
       await api("/api/companies/active", { body: { companyId: id } });
+      router.push("/genel-bakis");
       router.refresh();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Şirket değiştirilemedi.");
@@ -39,33 +45,57 @@ export function CompanySwitcher({ companies, activeId }: { companies: CompanyOpt
   }
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="sm" className="max-w-64 justify-between gap-2">
-          {switchingId ? <Loader2 className="animate-spin" /> : <Building2 />}
-          <span className="truncate">{active?.name ?? "Şirket seçin"}</span>
-          <ChevronsUpDown className="opacity-50" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-64">
-        <DropdownMenuLabel className="text-xs text-muted-foreground">Şirketlerim</DropdownMenuLabel>
-        {companies.map((c) => (
-          <DropdownMenuItem key={c.id} onSelect={() => switchTo(c.id)} className="gap-2">
-            <div className="min-w-0 flex-1">
-              <p className="truncate">{c.name}</p>
-              <p className="text-xs text-muted-foreground">{ROLE_LABELS[c.role]}</p>
-            </div>
-            {c.id === activeId && <Check className="size-4" />}
-          </DropdownMenuItem>
-        ))}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem asChild>
-          <Link href="/baslangic" className="gap-2">
-            <Plus className="size-4" />
-            Şirket oluştur veya katıl
-          </Link>
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <SidebarMenu>
+      <SidebarMenuItem>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <SidebarMenuButton
+              size="lg"
+              className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
+            >
+              <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-sidebar-primary text-xs font-semibold text-sidebar-primary-foreground">
+                {switchingId ? <Loader2 className="size-4 animate-spin" /> : initials(active?.name ?? "?")}
+              </span>
+              <span className="grid flex-1 text-left leading-tight">
+                <span className="truncate text-sm font-semibold text-sidebar-accent-foreground">
+                  {active?.name ?? "Şirket seçin"}
+                </span>
+                <span className="truncate text-xs">{active ? ROLE_LABELS[active.role] : ""}</span>
+              </span>
+              <ChevronsUpDown className="ml-auto size-4 opacity-60" />
+            </SidebarMenuButton>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            className="w-(--radix-dropdown-menu-trigger-width) min-w-60"
+            side={isMobile ? "bottom" : "right"}
+            align="start"
+            sideOffset={6}
+          >
+            <DropdownMenuLabel className="text-xs text-muted-foreground">Şirketlerim</DropdownMenuLabel>
+            {companies.map((c) => (
+              <DropdownMenuItem key={c.id} onSelect={() => switchTo(c.id)} className="gap-2.5">
+                <span className="grid size-7 shrink-0 place-items-center rounded-md border text-[10px] font-semibold">
+                  {initials(c.name)}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate">{c.name}</span>
+                  <span className="block text-xs text-muted-foreground">{ROLE_LABELS[c.role]}</span>
+                </span>
+                {c.id === activeId && <Check className="size-4" />}
+              </DropdownMenuItem>
+            ))}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem asChild>
+              <Link href="/baslangic" className="gap-2.5">
+                <span className="grid size-7 place-items-center rounded-md border border-dashed">
+                  <Plus className="size-3.5" />
+                </span>
+                Şirket oluştur veya katıl
+              </Link>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </SidebarMenuItem>
+    </SidebarMenu>
   );
 }

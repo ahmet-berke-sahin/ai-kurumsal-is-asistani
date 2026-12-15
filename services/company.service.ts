@@ -4,6 +4,7 @@ import { writeAudit } from "@/lib/audit";
 import { AppError, Errors } from "@/lib/errors";
 import { can, outranksOrEquals, type Role } from "@/lib/permissions/roles";
 import { slugify } from "@/lib/utils/slug";
+import { notify } from "@/services/notification.service";
 import type { CreateCompanyInput, UpdateMemberInput } from "@/lib/validations/company";
 
 /**
@@ -281,8 +282,8 @@ export async function createInvitation(
     const invitedUser = await tx.user.findUnique({ where: { email }, select: { id: true } });
     if (invitedUser) {
       const company = await tx.company.findUnique({ where: { id: actor.companyId }, select: { name: true } });
-      await tx.notification.create({
-        data: {
+      await notify(
+        {
           userId: invitedUser.id,
           type: "COMPANY_INVITATION",
           title: "Yeni şirket daveti",
@@ -290,7 +291,8 @@ export async function createInvitation(
           // Ham token burada SAKLANMAZ; kullanıcı davetleri başlangıç ekranında görür.
           link: "/baslangic",
         },
-      });
+        tx,
+      );
     }
 
     return created;

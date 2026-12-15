@@ -1,0 +1,5 @@
+# Depoda tüm metin dosyaları LF satır sonuyla saklanır
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.ico binary

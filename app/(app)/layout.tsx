@@ -1,69 +1,85 @@
-import Link from "next/link";
 import { Suspense } from "react";
-import { BrandMark } from "@/components/brand/brand-mark";
-import { CompanySwitcher } from "@/components/company/company-switcher";
-import { UserMenu } from "@/components/layout/user-menu";
+import { AppSidebar } from "@/components/layout/app-sidebar";
+import { PageTitle } from "@/components/layout/page-title";
+import { NotificationBell } from "@/components/notifications/notification-bell";
+import { Separator } from "@/components/ui/separator";
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarHeader,
+  SidebarInset,
+  SidebarMenuSkeleton,
+  SidebarProvider,
+  SidebarTrigger,
+} from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
-import { can } from "@/lib/permissions/roles";
 import { requirePageContext } from "@/lib/tenant/page";
 import { listUserCompanies } from "@/services/company.service";
+import { countUnread } from "@/services/notification.service";
 
 /**
- * Oturum gerektiren uygulama alanının kabuğu.
- * (Aşama 2'de sol navigasyon menüsü ve tam dashboard düzeni eklenecek.)
+ * Oturum gerektiren uygulama alanının kabuğu: sol menü + üst bar + içerik.
  *
- * Kullanıcıya özel kısım <Suspense> içinde çalışır; böylece sayfanın statik
- * iskeleti anında gösterilir, oturum bilgisi akış (streaming) ile gelir.
+ * Kullanıcıya özel kısımlar (menü, bildirim sayısı) <Suspense> içinde çalışır;
+ * sayfanın statik iskeleti anında gösterilir, kişisel veriler akış (streaming) ile gelir.
+ * Yetki kontrolü burada değil, her sayfanın kendi `requirePageContext()` çağrısında yapılır.
  */
 export default function AppLayout({ children }: LayoutProps<"/">) {
   return (
-    <div className="flex min-h-svh flex-col bg-background">
-      <header className="sticky top-0 z-20 flex h-14 items-center gap-4 border-b bg-card/90 px-4 backdrop-blur sm:px-6">
-        <Link href="/genel-bakis" aria-label="Genel bakış">
-          <BrandMark showName={false} className="sm:hidden" />
-          <BrandMark className="hidden sm:inline-flex" />
-        </Link>
-        <Suspense fallback={<HeaderSkeleton />}>
-          <HeaderSession />
-        </Suspense>
-      </header>
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">{children}</main>
-    </div>
+    <SidebarProvider>
+      <Suspense fallback={<SidebarFallback />}>
+        <SidebarSession />
+      </Suspense>
+      <SidebarInset className="min-w-0">
+        <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b bg-background/85 px-4 backdrop-blur supports-[backdrop-filter]:bg-background/70">
+          <SidebarTrigger className="-ml-1" aria-label="Menüyü aç/kapat" />
+          <Separator orientation="vertical" className="mr-1 data-[orientation=vertical]:h-4" />
+          <PageTitle />
+          <div className="ml-auto flex items-center gap-1">
+            <Suspense fallback={<Skeleton className="size-8 rounded-md" />}>
+              <HeaderBell />
+            </Suspense>
+          </div>
+        </header>
+        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">{children}</main>
+      </SidebarInset>
+    </SidebarProvider>
   );
 }
 
-async function HeaderSession() {
+async function SidebarSession() {
   const ctx = await requirePageContext();
-  const companies = await listUserCompanies(ctx.userId);
-
+  const [companies, unread] = await Promise.all([
+    listUserCompanies(ctx.userId),
+    countUnread(ctx.userId, ctx.companyId),
+  ]);
   return (
-    <>
-      <CompanySwitcher companies={companies} activeId={ctx.companyId} />
-      <nav className="ml-2 hidden items-center gap-1 text-sm md:flex">
-        <Link href="/genel-bakis" className="rounded-md px-3 py-1.5 text-muted-foreground hover:bg-muted hover:text-foreground">
-          Genel Bakış
-        </Link>
-        {can(ctx.role, "member:read") && (
-          <Link
-            href="/sirket/calisanlar"
-            className="rounded-md px-3 py-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-          >
-            Çalışanlar
-          </Link>
-        )}
-      </nav>
-      <div className="ml-auto">
-        <UserMenu user={ctx.user} />
-      </div>
-    </>
+    <AppSidebar
+      role={ctx.role}
+      user={ctx.user}
+      companies={companies}
+      activeCompanyId={ctx.companyId}
+      unreadNotifications={unread}
+    />
   );
 }
 
-function HeaderSkeleton() {
+async function HeaderBell() {
+  const ctx = await requirePageContext();
+  return <NotificationBell unread={await countUnread(ctx.userId, ctx.companyId)} />;
+}
+
+function SidebarFallback() {
   return (
-    <>
-      <Skeleton className="h-8 w-44" />
-      <Skeleton className="ml-auto size-8 rounded-full" />
-    </>
+    <Sidebar collapsible="icon">
+      <SidebarHeader>
+        <Skeleton className="h-12 w-full bg-sidebar-accent" />
+      </SidebarHeader>
+      <SidebarContent className="px-2">
+        {Array.from({ length: 8 }).map((_, i) => (
+          <SidebarMenuSkeleton key={i} showIcon />
+        ))}
+      </SidebarContent>
+    </Sidebar>
   );
 }

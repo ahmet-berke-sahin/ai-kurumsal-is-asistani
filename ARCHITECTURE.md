@@ -87,7 +87,15 @@ MANAGER rolünün kapsamı `Team` / `TeamMember` tablolarıyla belirlenir (ekip 
 | Uç nokta | Açıklama |
 | --- | --- |
 | `POST /api/auth/sign-up/email`, `/sign-in/email`, `/sign-out` | Better Auth |
-| `GET /api/me` | Kullanıcı, üyelikler, aktif şirket, yetkiler |
+| `GET/PATCH /api/me` | Kullanıcı, üyelikler, aktif şirket, yetkiler / ad ve unvan güncelleme |
+| `PUT/DELETE /api/me/avatar` | Profil fotoğrafı (PNG/JPEG/WebP data URL, ≤200 KB) |
+| `POST /api/me/password` | Parola değiştirme (isteğe bağlı diğer oturumları kapatma) |
+| `GET/DELETE /api/me/sessions` | Açık oturumlar / diğer tüm oturumları kapat |
+| `DELETE /api/me/sessions/:id` | Kendi oturumlarından birini kapat |
+| `GET/PUT /api/me/notification-preferences` | Bildirim tercihleri |
+| `GET /api/notifications?filter=all\|unread&cursor=&limit=` | Bildirimler (imleçli sayfalama) |
+| `PATCH /api/notifications/:id` | `{ read }` okundu / okunmadı |
+| `POST /api/notifications/read-all` | Tümünü okundu yap |
 | `GET/POST /api/companies` | Şirketlerim / şirket oluştur |
 | `POST /api/companies/active` | Aktif şirketi değiştir |
 | `GET /api/companies/current` | Aktif şirket bilgisi |
@@ -131,6 +139,29 @@ Kararlar:
 - Oturum veya veritabanı okuyan her bileşen bir `<Suspense>` sınırı içindedir. Sayfanın statik iskeleti anında gösterilir, kullanıcıya özel içerik akış (streaming) ile gelir. Build çıktısında sayfalar `◐ Partial Prerender` olarak görünür.
 - API route'ları `connection()` ile her zaman istek anında çalışır.
 - `middleware.ts` yerine yeni `proxy.ts` kullanılır.
+
+## 8.1 Arayüz kabuğu ve navigasyon (Aşama 2)
+
+- `app/(app)/layout.tsx`: shadcn `Sidebar` (masaüstünde ikon moduna daraltılabilir, mobilde soldan açılan çekmece) + üst bar (menü düğmesi, sayfa başlığı, bildirim zili) + içerik.
+- Menü `config/navigation.ts` dosyasından üretilir. Her öğe bir yetki (`permission`) ve hazır olup olmadığı bilgisini taşır: yetkisi olmayan rol öğeyi hiç görmez, henüz geliştirilmemiş modüller devre dışı ve "Yakında" etiketiyle gösterilir (sahte bağlantı yok).
+- Sayfa başlığı da aynı yapılandırmadan türetilir (`findNavItem` en uzun eşleşen yolu seçer).
+- `Sidebar` bir `<Suspense>` içinde, `SidebarProvider`'dan sonra hydrate olur. Mobilde hydration uyuşmazlığı olmaması için kendi hydration'ı bitene kadar sunucuyla aynı (masaüstü) dalı çizer (`components/ui/sidebar.tsx`).
+- `useIsMobile` `useSyncExternalStore` ile `matchMedia`'ya abone olur (effect içinde setState yok).
+
+## 8.2 Dashboard ve saat dilimi
+
+- `services/dashboard.service.ts → getDashboard(actor, now)`: tüm sorgular hem aktif şirkete hem kullanıcıya göre filtrelenir (atanan görevler, kendi iş kayıtları, katıldığı/düzenlediği toplantılar, üyesi veya sahibi olduğu aktif projeler). Silinmiş kayıtlar sayılmaz. Sorgular `Promise.all` ile paralel çalışır.
+- "Bugün" ve "son 7 gün" sınırları sunucunun saat diliminden bağımsız olarak `config/app.config.ts → timeZone` (Europe/Istanbul) üzerinden hesaplanır (`lib/utils/dates.ts`). `now` parametresi sayesinde testler sabit bir zamanla çalışır.
+- Hiç verisi olmayan kullanıcıya grafik yerine gerçek durumu işaretlenen bir başlangıç rehberi gösterilir.
+- AI içgörü kartı bilinçli olarak eklenmedi; Aşama 4'te gerçek AI analizine bağlanacak.
+
+## 8.3 Bildirimler ve hesap ayarları
+
+- `services/notification.service.ts → notify()` tek giriş noktasıdır ve kullanıcının `NotificationPreference` tercihlerine uyar. Şirket daveti ve sistem bildirimleri kapatılamaz.
+- Şirkete bağlı bildirimler yalnızca o şirket aktifken görünür; şirketsiz bildirimler (ör. davet) her zaman görünür. Okundu işaretleme `userId` koşuluyla yapılır, başka kullanıcının bildirimi `404` döner.
+- Parola değişikliği Better Auth `changePassword` ile yapılır (mevcut parola doğrulaması + scrypt). "Diğer oturumları kapat" seçildiğinde Better Auth yeni bir oturum açar; aktif şirket bağlamı yeni oturuma taşınır ve işlem `AuditLog`'a yazılır.
+- Oturum listesi token değerlerini asla döndürmez; kapatma işlemleri `userId` koşuluyla yapılır.
+- Profil fotoğrafı tarayıcıda 256×256 kare WebP'ye küçültülür, sunucuda biçim (PNG/JPEG/WebP) ve boyut (≤200 KB) yeniden doğrulanır ve `User.image`'da saklanır. SVG kabul edilmez (betik içerebilir). Ayrı dosya depolaması gerektiğinde (S3 vb.) yalnızca `setAvatar` değişir.
 
 ## 9. Yapay zekâ mimarisi (Aşama 4'te uygulanacak)
 

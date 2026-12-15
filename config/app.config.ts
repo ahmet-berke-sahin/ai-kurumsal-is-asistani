@@ -17,6 +17,8 @@ export const appConfig = {
   logoUrl: null as string | null,
   faviconUrl: null as string | null,
   locale: "tr-TR",
+  /** Tarih hesaplamalarında ("bugün", "bu hafta") kullanılan saat dilimi. */
+  timeZone: "Europe/Istanbul",
   /** Marka renkleri — globals.css içindeki tema değişkenleriyle eşleşir. */
   brandColors: {
     navy: "#0f1b33",
