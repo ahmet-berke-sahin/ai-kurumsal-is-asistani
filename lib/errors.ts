@@ -1,0 +1,49 @@
+/**
+ * Uygulama genelinde kullanılan hata sınıfları.
+ * API katmanı bu hataları uygun HTTP durum kodlarına çevirir (bkz. lib/api/handler.ts).
+ */
+export type AppErrorCode =
+  | "UNAUTHENTICATED"
+  | "FORBIDDEN"
+  | "NOT_FOUND"
+  | "VALIDATION_ERROR"
+  | "CONFLICT"
+  | "RATE_LIMITED"
+  | "NO_ACTIVE_COMPANY"
+  | "INTERNAL_ERROR";
+
+const STATUS: Record<AppErrorCode, number> = {
+  UNAUTHENTICATED: 401,
+  FORBIDDEN: 403,
+  NOT_FOUND: 404,
+  VALIDATION_ERROR: 422,
+  CONFLICT: 409,
+  RATE_LIMITED: 429,
+  NO_ACTIVE_COMPANY: 409,
+  INTERNAL_ERROR: 500,
+};
+
+export class AppError extends Error {
+  readonly code: AppErrorCode;
+  readonly status: number;
+  readonly details?: unknown;
+
+  constructor(code: AppErrorCode, message: string, details?: unknown) {
+    super(message);
+    this.name = "AppError";
+    this.code = code;
+    this.status = STATUS[code];
+    this.details = details;
+  }
+}
+
+export const Errors = {
+  unauthenticated: () => new AppError("UNAUTHENTICATED", "Bu işlem için giriş yapmalısınız."),
+  forbidden: (msg = "Bu işlem için yetkiniz yok.") => new AppError("FORBIDDEN", msg),
+  notFound: (what = "Kayıt") => new AppError("NOT_FOUND", `${what} bulunamadı.`),
+  conflict: (msg: string) => new AppError("CONFLICT", msg),
+  noActiveCompany: () =>
+    new AppError("NO_ACTIVE_COMPANY", "Aktif bir şirket seçilmedi. Lütfen bir şirket oluşturun veya katılın."),
+  rateLimited: (retryAfter: number) =>
+    new AppError("RATE_LIMITED", "Çok fazla istek gönderdiniz. Lütfen biraz sonra tekrar deneyin.", { retryAfter }),
+};

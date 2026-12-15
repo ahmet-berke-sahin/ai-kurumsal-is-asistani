@@ -1,0 +1,130 @@
+# Project AI Assistant
+
+> **Not:** "Project AI Assistant" geçici bir çalışma adıdır. Ürünün kalıcı adı, logosu ve favicon'u henüz belirlenmedi.
+> Marka bilgileri yalnızca [`config/app.config.ts`](config/app.config.ts) dosyasında tutulur; isim belirlendiğinde tek dosyanın güncellenmesi yeterlidir.
+
+Şirket çalışanlarının günlük işlerini, projelerini, toplantılarını ve notlarını tek platformda toplayan, iş geçmişini analiz eden **yapay zekâ destekli kurumsal iş asistanı** (çok şirketli SaaS).
+
+Geliştirme aşamalar halinde ilerliyor. Güncel durum için [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md), mimari kararlar için [ARCHITECTURE.md](ARCHITECTURE.md) dosyasına bakın.
+
+## Teknolojiler
+
+| Katman | Teknoloji |
+| --- | --- |
+| Arayüz | Next.js 16 (App Router, Cache Components), React 19, TypeScript, Tailwind CSS 4, shadcn/ui, Lucide |
+| Backend | Next.js Route Handlers (REST), Zod doğrulama |
+| Veritabanı | PostgreSQL 17, Prisma 7 (driver adapter: `@prisma/adapter-pg`) |
+| Kimlik doğrulama | Better Auth (e-posta/parola, veritabanı oturumları, rate limiting) |
+| Test | Vitest (birim + gerçek veritabanına karşı entegrasyon testleri) |
+| Yapay zekâ | OpenAI ve Google Gemini (Aşama 4) |
+
+## Gereksinimler
+
+- Node.js 20.9 veya üzeri (geliştirme Node 26 ile yapıldı)
+- npm 10 veya üzeri
+- PostgreSQL: **kurulum gerekmez**. Yerel geliştirme için proje kendi PostgreSQL 17 sunucusunu çalıştırır (aşağıya bakın). İsterseniz kendi PostgreSQL sunucunuzu da kullanabilirsiniz.
+
+## Kurulum
+
+```bash
+# 1. Bağımlılıkları kurun (Prisma istemcisi otomatik üretilir)
+npm install
+
+# 2. Ortam değişkenlerini hazırlayın
+cp .env.example .env
+#    .env içindeki BETTER_AUTH_SECRET değerini değiştirin:
+#    node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+```
+
+> npm 11, paketlerin kurulum betiklerini onay olmadan çalıştırmaz. `package.json` içindeki `allowScripts` alanında
+> yalnızca Prisma, esbuild ve PostgreSQL ikili dosya paketi onaylıdır.
+
+## Veritabanı
+
+### Yerel PostgreSQL'i başlatma
+
+```bash
+npm run db:start
+```
+
+Bu komut ayrı bir terminalde açık kalmalıdır (durdurmak için `Ctrl+C`). İlk çalıştırmada:
+
+- PostgreSQL 17 ikili dosyaları `@embedded-postgres` npm paketinden `~/.project-ai-assistant/` klasörüne kopyalanır,
+- veri klasörü (`~/.project-ai-assistant/pgdata`) oluşturulur,
+- `project_ai_dev` (geliştirme) ve `project_ai_test` (testler) veritabanları açılır.
+
+Sunucu `localhost:5433` portunda çalışır. Dosyaların proje dışında tutulmasının sebebi şudur: PostgreSQL, Türkçe karakter içeren klasör yollarıyla (ör. `Yapay zekâ … iş`) çalışamıyor.
+
+Kendi PostgreSQL sunucunuzu kullanacaksanız `db:start` komutunu atlayın ve `.env` dosyasındaki `DATABASE_URL` ile `TEST_DATABASE_URL` değerlerini o sunucuya göre düzenleyin.
+
+### Migration ve seed
+
+```bash
+npm run db:migrate   # migration'ları uygular (geliştirme), şema değiştiyse yeni migration oluşturur
+npm run db:seed      # demo verilerini yükler
+npm run db:studio    # Prisma Studio ile veritabanını tarayıcıda görüntüler
+```
+
+Production ortamında migration'lar `npm run db:deploy` komutuyla uygulanır.
+
+## Çalıştırma
+
+```bash
+npm run dev     # geliştirme sunucusu → http://localhost:3000
+npm run build   # production build
+npm run start   # production sunucusu
+```
+
+## Demo hesapları (yalnızca yerel geliştirme)
+
+`npm run db:seed` komutu **Nova Teknoloji** demo şirketini oluşturur. Tüm hesapların parolası **`Demo1234!`**.
+
+| E-posta | Rol | Unvan |
+| --- | --- | --- |
+| `selin@nova.test` | ADMIN | İnsan Kaynakları Uzmanı |
+| `mert@nova.test` | MANAGER | Proje Yöneticisi |
+| `burak@nova.test` | EMPLOYEE | Yazılım Geliştirici |
+| `zeynep@nova.test` | EMPLOYEE | UI/UX Tasarımcısı |
+
+Demo şirketi veritabanında `isDemo = true` ile işaretlenir. Seed betiği production ortamında çalışmayı reddeder.
+
+## Testler ve kalite kontrolleri
+
+```bash
+npm test            # tüm testler (PostgreSQL çalışıyor olmalı)
+npm run typecheck   # TypeScript kontrolü
+npm run lint        # ESLint
+```
+
+Entegrasyon testleri yalnızca `TEST_DATABASE_URL` veritabanına bağlanır ve her testten önce o veritabanını temizler.
+Test altyapısı, `DATABASE_URL` ile `TEST_DATABASE_URL` aynıysa çalışmayı reddeder.
+
+## Proje yapısı
+
+```
+app/                 Sayfalar ve API route'ları (App Router)
+  (auth)/            Giriş ve kayıt ekranları
+  (app)/             Oturum gerektiren uygulama alanı
+  api/               REST API uç noktaları
+components/          Arayüz bileşenleri (ui/ = shadcn/ui)
+config/              Merkezi uygulama / marka yapılandırması
+lib/
+  auth/              Better Auth yapılandırması ve oturum katmanı
+  db/                Prisma istemcisi
+  permissions/       Rol ve yetki matrisi
+  tenant/            Aktif şirket (tenant) bağlamı
+  validations/       Zod şemaları
+  security/          Rate limiting
+  api/               API yardımcıları (hata biçimi, doğrulama)
+services/            İş mantığı (Next.js'ten bağımsız, test edilebilir)
+prisma/              Şema, migration'lar ve seed
+scripts/             Geliştirme betikleri (yerel PostgreSQL)
+tests/               Birim ve entegrasyon testleri
+```
+
+## Güvenlik notları
+
+- `.env` dosyası Git'e gönderilmez; şablon olarak `.env.example` kullanılır.
+- Parolalar scrypt ile hash'lenir. Oturumlar veritabanında tutulur ve iptal edilebilir.
+- Şirket kimliği (`companyId`) hiçbir zaman istemciden alınmaz. Aktif şirket oturumdan okunur ve her istekte üyelik tablosundan yeniden doğrulanır.
+- Davet bağlantılarındaki token'ların veritabanında yalnızca SHA-256 hash'i saklanır.
