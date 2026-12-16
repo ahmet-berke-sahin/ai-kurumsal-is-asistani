@@ -6,7 +6,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { CalendarDays, ClipboardList, History, Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { FormField, fieldErrors } from "@/components/forms/form-field";
-import { relativeTime } from "@/components/notifications/notification-meta";
+import { RelativeTime } from "@/components/ui/relative-time";
 import type { Task, TaskContext } from "@/components/tasks/types";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -233,7 +233,7 @@ function TaskDetail({
               <li key={a.id} className="relative text-sm">
                 <span className="absolute top-1.5 -left-[21px] size-2 rounded-full bg-border" aria-hidden />
                 <span className="font-medium">{a.actor?.name ?? "Sistem"}</span> {describeActivity(a)}
-                <span className="block text-xs text-muted-foreground">{relativeTime(a.createdAt)}</span>
+                <span className="block text-xs text-muted-foreground"><RelativeTime date={a.createdAt} /></span>
               </li>
             ))}
           </ol>

@@ -7,9 +7,9 @@ import { Bell, CheckCheck, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import {
   NOTIFICATION_META,
-  relativeTime,
   type NotificationTypeKey,
 } from "@/components/notifications/notification-meta";
+import { RelativeTime } from "@/components/ui/relative-time";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -120,7 +120,7 @@ export function NotificationBell({ unread }: { unread: number }) {
                   <span className="min-w-0 flex-1">
                     <span className={cn("block truncate text-sm", !item.readAt && "font-semibold")}>{item.title}</span>
                     {item.body && <span className="line-clamp-2 text-xs text-muted-foreground">{item.body}</span>}
-                    <span className="mt-0.5 block text-[11px] text-muted-foreground">{relativeTime(item.createdAt)}</span>
+                    <span className="mt-0.5 block text-[11px] text-muted-foreground"><RelativeTime date={item.createdAt} /></span>
                   </span>
                   {!item.readAt && <span className="mt-2 size-2 shrink-0 rounded-full bg-brand" aria-label="Okunmamış" />}
                 </DropdownMenuItem>

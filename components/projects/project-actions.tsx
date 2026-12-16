@@ -8,12 +8,13 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDelete } from "@/components/work/confirm-delete";
 import { api } from "@/lib/api/client";
 
-export function ProjectActions({ project }: { project: ProjectFormValues & { id: string } }) {
+export function ProjectActions({ project, teams }: { project: ProjectFormValues & { id: string }; teams: { id: string; name: string }[] }) {
   const router = useRouter();
   return (
     <>
       <ProjectFormDialog
         project={project}
+        teams={teams}
         trigger={
           <Button variant="outline">
             <Pencil />

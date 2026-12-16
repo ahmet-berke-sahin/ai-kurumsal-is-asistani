@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { EnumSelect } from "@/components/work/option-select";
+import { EnumSelect, OptionSelect } from "@/components/work/option-select";
 import { api } from "@/lib/api/client";
 import { PROJECT_STATUS, type ProjectStatusKey } from "@/lib/labels";
 import { toDateInput } from "@/lib/utils/dates";
@@ -22,13 +22,22 @@ export type ProjectFormValues = {
   status: ProjectStatusKey;
   startDate: Date | string | null;
   endDate: Date | string | null;
+  team?: { id: string; name: string } | null;
 };
 
 /** Proje oluşturma ve düzenleme penceresi. */
-export function ProjectFormDialog({ trigger, project }: { trigger: ReactNode; project?: ProjectFormValues }) {
+/**
+ * Proje oluşturma ve düzenleme penceresi.
+ * `teams`: seçilebilecek ekipler (ADMIN: tümü, ekip yöneticisi: lideri olduğu ekipler).
+ * Ekip yalnızca değiştirildiyse gönderilir; böylece kullanıcının listesinde olmayan mevcut ekip korunur.
+ */
+export function ProjectFormDialog({ trigger, project, teams = [] }: { trigger: ReactNode; project?: ProjectFormValues; teams?: { id: string; name: string }[] }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState<ProjectStatusKey>(project?.status ?? "PLANNING");
+  const initialTeamId = project?.team?.id ?? null;
+  const [teamId, setTeamId] = useState<string | null>(initialTeamId);
+  const teamOptions = project?.team && !teams.some((t) => t.id === project.team!.id) ? [project.team, ...teams] : teams;
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [pending, setPending] = useState(false);
   const editing = Boolean(project?.id);
@@ -42,6 +51,7 @@ export function ProjectFormDialog({ trigger, project }: { trigger: ReactNode; pr
       status,
       startDate: data.get("startDate"),
       endDate: data.get("endDate"),
+      ...(teamId !== initialTeamId ? { teamId } : {}),
     });
     if (!parsed.success) return setErrors(fieldErrors(parsed.error.issues));
     setErrors({});
@@ -65,7 +75,7 @@ export function ProjectFormDialog({ trigger, project }: { trigger: ReactNode; pr
   }
 
   return (
-    <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (o) setErrors({}); }}>
+    <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (o) { setErrors({}); setTeamId(initialTeamId); } }}>
       <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
@@ -83,6 +93,13 @@ export function ProjectFormDialog({ trigger, project }: { trigger: ReactNode; pr
             <Label htmlFor="status">Durum</Label>
             <EnumSelect id="status" value={status} onChange={setStatus} labels={PROJECT_STATUS} disabled={pending} />
           </div>
+          {teamOptions.length > 0 && (
+            <div className="grid gap-1.5">
+              <Label htmlFor="teamId">Ekip</Label>
+              <OptionSelect id="teamId" value={teamId} onChange={setTeamId} options={teamOptions} noneLabel="Ekip yok" disabled={pending} />
+              {errors.teamId && <p className="text-xs text-destructive">{errors.teamId}</p>}
+            </div>
+          )}
           <div className="grid gap-4 sm:grid-cols-2">
             <FormField id="startDate" label="Başlangıç" type="date" defaultValue={toDateInput(project?.startDate)} error={errors.startDate} disabled={pending} />
             <FormField id="endDate" label="Bitiş" type="date" defaultValue={toDateInput(project?.endDate)} error={errors.endDate} disabled={pending} />

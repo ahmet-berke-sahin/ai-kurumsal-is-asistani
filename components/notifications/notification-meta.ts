@@ -41,5 +41,5 @@ export function relativeTime(date: Date | string, now = Date.now()) {
   if (abs < 3600) return rtf.format(Math.round(diffSec / 60), "minute");
   if (abs < 86400) return rtf.format(Math.round(diffSec / 3600), "hour");
   if (abs < 86400 * 7) return rtf.format(Math.round(diffSec / 86400), "day");
-  return new Date(date).toLocaleDateString("tr-TR", { day: "numeric", month: "short" });
+  return new Date(date).toLocaleDateString("tr-TR", { day: "numeric", month: "short", timeZone: "Europe/Istanbul" });
 }

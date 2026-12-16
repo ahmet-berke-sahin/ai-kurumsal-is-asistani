@@ -1,11 +1,12 @@
 import { createHash, randomBytes } from "node:crypto";
 import { prisma } from "@/lib/db/prisma";
+import { textSearch } from "@/lib/search";
 import { writeAudit } from "@/lib/audit";
 import { AppError, Errors } from "@/lib/errors";
 import { can, outranksOrEquals, type Role } from "@/lib/permissions/roles";
 import { slugify } from "@/lib/utils/slug";
 import { notify } from "@/services/notification.service";
-import type { CreateCompanyInput, UpdateMemberInput } from "@/lib/validations/company";
+import type { CreateCompanyInput, UpdateCompanyInput, UpdateMemberInput } from "@/lib/validations/company";
 
 /**
  * Şirket, üyelik ve davet iş mantığı.
@@ -129,14 +130,73 @@ export async function getCompany(actor: Actor) {
   return company;
 }
 
+/** Şirket adı ve açıklaması (yalnızca ADMIN). */
+export async function updateCompany(actor: Actor, input: UpdateCompanyInput, meta: RequestMeta = {}) {
+  assertCan(actor, "company:update");
+  const before = await prisma.company.findFirst({
+    where: { id: actor.companyId, deletedAt: null },
+    select: { name: true, description: true },
+  });
+  if (!before) throw Errors.notFound("Şirket");
+
+  return prisma.$transaction(async (tx) => {
+    const updated = await tx.company.update({
+      where: { id: actor.companyId },
+      data: { name: input.name, description: input.description },
+      select: { id: true, name: true, description: true },
+    });
+    await writeAudit(
+      {
+        companyId: actor.companyId,
+        actorId: actor.userId,
+        action: "company.update",
+        entityType: "Company",
+        entityId: actor.companyId,
+        metadata: { from: before, to: input },
+        ...meta,
+      },
+      tx,
+    );
+    return updated;
+  });
+}
+
+/** Şirket logosu; doğrulanmış küçük bir data URL olarak saklanır. null → logo kaldırılır. */
+export async function setCompanyLogo(actor: Actor, dataUrl: string | null, meta: RequestMeta = {}) {
+  assertCan(actor, "company:update");
+  await prisma.$transaction(async (tx) => {
+    const res = await tx.company.updateMany({ where: { id: actor.companyId, deletedAt: null }, data: { logoUrl: dataUrl } });
+    if (res.count === 0) throw Errors.notFound("Şirket");
+    await writeAudit(
+      {
+        companyId: actor.companyId,
+        actorId: actor.userId,
+        action: dataUrl ? "company.logo-update" : "company.logo-remove",
+        entityType: "Company",
+        entityId: actor.companyId,
+        ...meta,
+      },
+      tx,
+    );
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Üyeler
 // ---------------------------------------------------------------------------
 
-export async function listMembers(actor: Actor) {
+export type MemberFilters = { q?: string; role?: Role; status?: "ACTIVE" | "DISABLED" };
+
+export async function listMembers(actor: Actor, filters: MemberFilters = {}) {
   assertCan(actor, "member:read");
+  const q = filters.q?.trim().slice(0, 100);
   return prisma.companyMember.findMany({
-    where: { companyId: actor.companyId },
+    where: {
+      companyId: actor.companyId,
+      ...(filters.role ? { role: filters.role } : {}),
+      ...(filters.status ? { status: filters.status } : {}),
+      ...(q ? { user: textSearch(["name", "email"], q) } : {}),
+    },
     orderBy: [{ status: "asc" }, { joinedAt: "asc" }],
     select: {
       id: true,
@@ -144,28 +204,35 @@ export async function listMembers(actor: Actor) {
       status: true,
       jobTitle: true,
       joinedAt: true,
-      user: { select: { id: true, name: true, email: true, image: true } },
+      user: { select: { id: true, name: true, email: true, image: true, jobTitle: true } },
+      teamMembers: {
+        where: { team: { deletedAt: null } },
+        orderBy: { team: { name: "asc" } },
+        select: { isLead: true, team: { select: { id: true, name: true } } },
+      },
     },
   });
 }
 
 /**
- * Üyenin rolünü veya durumunu günceller (yalnızca ADMIN).
+ * Üyenin rolünü, durumunu veya şirketteki unvanını günceller (yalnızca ADMIN).
  * Kurallar:
- *  - Kişi kendi rolünü/durumunu değiştiremez.
+ *  - Kişi kendi rolünü/durumunu değiştiremez (kendi unvanını değiştirebilir).
  *  - Şirketteki son aktif ADMIN düşürülemez/devre dışı bırakılamaz.
+ *  - Çalışan rolüne düşürülen kişinin ekip liderlikleri kaldırılır.
  *  - Başka şirketin üyesi asla bulunamaz (companyId filtresi).
  */
 export async function updateMember(actor: Actor, memberId: string, input: UpdateMemberInput, meta: RequestMeta = {}) {
   if (input.role) assertCan(actor, "member:update-role");
   if (input.status) assertCan(actor, "member:disable");
+  if (input.jobTitle !== undefined) assertCan(actor, "member:update-role");
 
   const target = await prisma.companyMember.findFirst({
     where: { id: memberId, companyId: actor.companyId },
-    select: { id: true, userId: true, role: true, status: true },
+    select: { id: true, userId: true, role: true, status: true, jobTitle: true },
   });
   if (!target) throw Errors.notFound("Üye");
-  if (target.userId === actor.userId) {
+  if (target.userId === actor.userId && (input.role || input.status)) {
     throw Errors.forbidden("Kendi rolünüzü veya durumunuzu değiştiremezsiniz.");
   }
   if (!outranksOrEquals(actor.role, target.role)) throw Errors.forbidden();
@@ -188,10 +255,16 @@ export async function updateMember(actor: Actor, memberId: string, input: Update
       data: {
         role: input.role,
         status: input.status,
+        jobTitle: input.jobTitle,
         disabledAt: input.status === "DISABLED" ? new Date() : input.status === "ACTIVE" ? null : undefined,
       },
-      select: { id: true, role: true, status: true },
+      select: { id: true, role: true, status: true, jobTitle: true },
     });
+
+    // Ekip liderliği yalnızca yönetici rollerinde anlamlıdır (bkz. access.ts → ledTeamUserIds).
+    if (input.role === "EMPLOYEE") {
+      await tx.teamMember.updateMany({ where: { memberId: target.id, isLead: true }, data: { isLead: false } });
+    }
 
     // Devre dışı bırakılan kullanıcının bu şirketteki aktif oturum bağlamını temizle.
     if (input.status === "DISABLED") {
@@ -201,14 +274,22 @@ export async function updateMember(actor: Actor, memberId: string, input: Update
       });
     }
 
+    const action =
+      input.status === "DISABLED"
+        ? "member.disable"
+        : input.status === "ACTIVE"
+          ? "member.enable"
+          : input.role
+            ? "member.role-change"
+            : "member.job-title";
     await writeAudit(
       {
         companyId: actor.companyId,
         actorId: actor.userId,
-        action: input.status === "DISABLED" ? "member.disable" : input.status === "ACTIVE" ? "member.enable" : "member.role-change",
+        action,
         entityType: "CompanyMember",
         entityId: target.id,
-        metadata: { from: { role: target.role, status: target.status }, to: input },
+        metadata: { from: { role: target.role, status: target.status, jobTitle: target.jobTitle }, to: input },
         ...meta,
       },
       tx,

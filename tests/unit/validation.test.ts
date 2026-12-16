@@ -71,3 +71,42 @@ describe("Yardımcılar", () => {
     expect(consume("k", 2, 1000, t0 + 1001).allowed).toBe(true);
   });
 });
+
+describe("Türkçe arama varyantları", () => {
+  it("küçük, büyük, cümle ve başlık biçimlerini Türkçe kurallarla üretir", async () => {
+    const { caseVariants } = await import("@/lib/search");
+    expect(caseVariants("istanbul ofisi")).toEqual(expect.arrayContaining(["istanbul ofisi", "İSTANBUL OFİSİ", "İstanbul ofisi", "İstanbul Ofisi"]));
+    expect(caseVariants("IŞIK")).toEqual(expect.arrayContaining(["ışık", "Işık"]));
+    expect(caseVariants("   ")).toEqual([]);
+  });
+});
+
+describe("Aşama 5 doğrulamaları", () => {
+  it("rapor türü kapsam alanlarını zorunlu kılar", async () => {
+    const { reportRequestSchema, REPORT_TYPE_PERMISSION } = await import("@/lib/validations/report");
+    const base = { from: "2026-12-01", to: "2026-12-07" };
+    expect(reportRequestSchema.safeParse({ ...base, type: "EMPLOYEE" }).success).toBe(false);
+    expect(reportRequestSchema.safeParse({ ...base, type: "EMPLOYEE", memberId: "m1" }).success).toBe(true);
+    expect(reportRequestSchema.safeParse({ ...base, type: "TEAM" }).success).toBe(false);
+    expect(reportRequestSchema.safeParse({ ...base, type: "TEAM", teamId: "t1" }).success).toBe(true);
+    expect(reportRequestSchema.safeParse({ ...base, type: "COMPANY" }).success).toBe(true);
+    expect(REPORT_TYPE_PERMISSION).toMatchObject({ WEEKLY: "report:own", EMPLOYEE: "report:team", TEAM: "report:team", COMPANY: "report:company" });
+  });
+
+  it("ekip ve şirket şemaları", async () => {
+    const { createTeamSchema, updateCompanySchema, addTeamMemberSchema, logoSchema } = await import("@/lib/validations/company");
+    expect(createTeamSchema.safeParse({ name: "A" }).success).toBe(false);
+    expect(createTeamSchema.parse({ name: "  Ürün  ", description: "" })).toEqual({ name: "Ürün", description: null });
+    expect(updateCompanySchema.safeParse({}).success).toBe(false);
+    expect(updateCompanySchema.parse({ description: "" })).toEqual({ description: null });
+    expect(addTeamMemberSchema.parse({ memberId: "m1" })).toEqual({ memberId: "m1", isLead: false });
+    expect(logoSchema.safeParse({ dataUrl: "data:image/svg+xml;base64,AAAA" }).success).toBe(false);
+    expect(logoSchema.safeParse({ dataUrl: `data:image/png;base64,${"A".repeat(140_000)}` }).success).toBe(false);
+    expect(logoSchema.safeParse({ dataUrl: "data:image/png;base64,AAAA" }).success).toBe(true);
+  });
+
+  it("üye güncellemesinde unvan tek başına gönderilebilir; boş unvan kaldırma anlamına gelir", () => {
+    expect(updateMemberSchema.parse({ jobTitle: "" })).toEqual({ jobTitle: null });
+    expect(updateMemberSchema.safeParse({ jobTitle: "x".repeat(81) }).success).toBe(false);
+  });
+});

@@ -18,6 +18,7 @@ Kurallar:
 - YALNIZCA verilen verileri kullan; sayı, isim veya olay uydurma. Sayıları değiştirme.
 - Kısa ve somut ol. Görev ve proje adlarını örnek olarak kullanabilirsin.
 - Veri azsa bunu belirt; abartılı övgüden kaçın.
+- Kişileri yalnızca verilen sayılarla değerlendir; kişilik veya performans yargısı uydurma.
 YALNIZCA şu JSON'u döndür: {"summary": string (2-4 cümle), "highlights": string[] (en fazla 5), "risks": string[] (en fazla 4), "nextSteps": string[] (en fazla 4)}`;
 
 export function narrativeToMarkdown(n: ReportNarrative) {
@@ -33,7 +34,10 @@ export async function generateNarrative(actor: Actor, reportId: string, now = ne
     rapor: REPORT_TYPE_LABELS[report.type as ReportTypeKey] ?? report.type,
     baslik: report.title,
     proje: d.project?.name ?? null,
-    totals: d.totals,
+    kapsam: d.subject ? `${d.subject.label}: ${d.subject.name}` : null,
+    // Çalışan/ekip/şirket raporlarında iş kayıtları yalnızca adet olarak bulunur; içerik yoktur.
+    isKayitlariYalnizcaAdet: d.workLogDetail === false,
+    totals: d.workLogDetail === false ? { ...d.totals, completedItems: undefined } : d.totals,
     durumlar: d.statusCounts,
     projeDagilimi: d.byProject.slice(0, 8),
     uyeDagilimi: d.byMember.slice(0, 10),

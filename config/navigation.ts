@@ -10,6 +10,7 @@ import {
   NotebookPen,
   Settings,
   Users,
+  UsersRound,
   BarChart3,
   type LucideIcon,
 } from "lucide-react";
@@ -57,8 +58,9 @@ export const NAVIGATION: NavGroup[] = [
   {
     label: "Yönetim",
     items: [
-      { title: "Şirket Yönetimi", href: "/sirket", icon: Building2, available: false, stage: 5, permission: "company:update" },
+      { title: "Şirket Yönetimi", href: "/sirket", icon: Building2, available: true, permission: "company:update" },
       { title: "Çalışanlar", href: "/sirket/calisanlar", icon: Users, available: true, permission: "member:read" },
+      { title: "Ekipler", href: "/sirket/ekipler", icon: UsersRound, available: true, permission: "task:read-team" },
     ],
   },
   {

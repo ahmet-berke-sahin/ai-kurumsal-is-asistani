@@ -17,6 +17,7 @@ import { can } from "@/lib/permissions/roles";
 import { requirePageContext } from "@/lib/tenant/page";
 import { cn } from "@/lib/utils";
 import { listProjects } from "@/services/project.service";
+import { listTeamOptions } from "@/services/team.service";
 
 export const metadata: Metadata = { title: "Projeler" };
 
@@ -34,9 +35,11 @@ async function Projects({ searchParams }: { searchParams: PageProps<"/projeler">
   const status = typeof durum === "string" && durum in PROJECT_STATUS ? (durum as ProjectStatusKey) : undefined;
   const projects = await listProjects(ctx, { status });
   const canCreate = can(ctx.role, "project:create");
+  const teams = canCreate ? await listTeamOptions(ctx) : [];
 
   const createButton = canCreate && (
     <ProjectFormDialog
+      teams={teams}
       trigger={
         <Button>
           <Plus />

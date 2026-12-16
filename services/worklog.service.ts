@@ -1,5 +1,6 @@
 import type { Prisma } from "@/lib/generated/prisma/client";
 import { prisma } from "@/lib/db/prisma";
+import { textSearch } from "@/lib/search";
 import { logActivity } from "@/lib/activity";
 import { Errors } from "@/lib/errors";
 import { dateOnlyFromInput, endOfDayFromInput } from "@/lib/utils/dates";
@@ -48,6 +49,8 @@ export async function listWorkLogs(
 ) {
   return prisma.workLog.findMany({
     where: {
+      // Arama koşulu AND içinde: ileride eklenecek başka OR koşullarının üzerine yazmaz.
+      AND: [query.q ? textSearch(["title", "content"], query.q) : {}],
       ...own(actor),
       ...(query.projectId ? { projectId: query.projectId } : {}),
       ...(query.from || query.to
@@ -56,14 +59,6 @@ export async function listWorkLogs(
               ...(query.from && { gte: dateOnlyFromInput(query.from) }),
               ...(query.to && { lte: dateOnlyFromInput(query.to) }),
             },
-          }
-        : {}),
-      ...(query.q
-        ? {
-            OR: [
-              { title: { contains: query.q, mode: "insensitive" } },
-              { content: { contains: query.q, mode: "insensitive" } },
-            ],
           }
         : {}),
     },

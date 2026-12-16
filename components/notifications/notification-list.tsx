@@ -7,9 +7,9 @@ import { toast } from "sonner";
 import { EmptyState } from "@/components/feedback/empty-state";
 import {
   NOTIFICATION_META,
-  relativeTime,
   type NotificationTypeKey,
 } from "@/components/notifications/notification-meta";
+import { RelativeTime } from "@/components/ui/relative-time";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -178,7 +178,7 @@ export function NotificationList() {
                     <span className="text-xs text-muted-foreground">· {meta.label}</span>
                   </span>
                   {item.body && <span className="mt-0.5 block text-sm text-muted-foreground">{item.body}</span>}
-                  <span className="mt-1 block text-xs text-muted-foreground">{relativeTime(item.createdAt)}</span>
+                  <span className="mt-1 block text-xs text-muted-foreground"><RelativeTime date={item.createdAt} /></span>
                 </button>
                 <Tooltip>
                   <TooltipTrigger asChild>

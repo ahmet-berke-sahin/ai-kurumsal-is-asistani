@@ -7,7 +7,7 @@ import { Bot, CalendarDays, ClipboardList, FolderKanban, ListChecks, Loader2, Me
 import { toast } from "sonner";
 import { DemoBadge } from "@/components/ai/demo-badge";
 import type { AIAccess } from "@/components/ai/types";
-import { relativeTime } from "@/components/notifications/notification-meta";
+import { RelativeTime } from "@/components/ui/relative-time";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
@@ -125,7 +125,7 @@ export function AssistantView({
                     )}
                   >
                     <span className="block truncate">{c.title}</span>
-                    <span className="block text-xs font-normal text-muted-foreground">{relativeTime(c.updatedAt)}</span>
+                    <span className="block text-xs font-normal text-muted-foreground"><RelativeTime date={c.updatedAt} /></span>
                   </Link>
                   <ConfirmDelete
                     trigger={

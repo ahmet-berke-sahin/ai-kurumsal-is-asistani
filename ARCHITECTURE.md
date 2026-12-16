@@ -98,9 +98,15 @@ MANAGER rolünün kapsamı `Team` / `TeamMember` tablolarıyla belirlenir (ekip 
 | `POST /api/notifications/read-all` | Tümünü okundu yap |
 | `GET/POST /api/companies` | Şirketlerim / şirket oluştur |
 | `POST /api/companies/active` | Aktif şirketi değiştir |
-| `GET /api/companies/current` | Aktif şirket bilgisi |
-| `GET /api/companies/current/members` | Üyeler |
-| `PATCH /api/companies/current/members/:id` | Rol / durum (ADMIN) |
+| `GET/PATCH /api/companies/current` | Aktif şirket bilgisi / ad ve açıklama güncelleme (ADMIN) |
+| `PUT/DELETE /api/companies/current/logo` | Şirket logosu (PNG/JPEG/WebP data URL, ≤100 KB, ADMIN) |
+| `GET /api/companies/current/overview` | Admin genel bakış sayıları (ADMIN) |
+| `GET /api/companies/current/audit-logs?page=&kategori=` | Denetim kaydı (ADMIN) |
+| `GET/POST /api/teams` | Ekipler (ADMIN tümü, MANAGER lideri olduğu ekipler) / ekip oluştur (ADMIN) |
+| `PATCH/DELETE /api/teams/:id` | Ekip güncelle / sil (ADMIN) |
+| `POST /api/teams/:id/members` | Ekibe çalışan ekle `{ memberId, isLead }` (ADMIN) |
+| `PATCH/DELETE /api/teams/:id/members/:memberId` | Liderlik `{ isLead }` / ekipten çıkar (ADMIN) |
+| `GET /api/companies/current/members` ve `PATCH …/members/:id` | Rol / durum / unvan (ADMIN; kendi rolü ve durumu değiştirilemez) |
 | `GET/POST /api/companies/current/invitations` | Davetler (ADMIN) |
 | `DELETE /api/companies/current/invitations/:id` | Daveti iptal et |
 | `GET /api/invitations` | Bana gelen davetler |
@@ -123,7 +129,7 @@ MANAGER rolünün kapsamı `Team` / `TeamMember` tablolarıyla belirlenir (ekip 
 | `GET /api/ai/conversations`, `GET/DELETE /api/ai/conversations/:id` | Sohbet geçmişi |
 | `POST /api/ai/daily-insight` | Günlük değerlendirme (günde bir kez üretilir) |
 | `POST /api/meetings/:id/summary` | Toplantı özeti + karar/görev önerileri |
-| `GET/POST /api/reports`, `GET/DELETE /api/reports/:id` | Raporlar (gerçek verilerden) |
+| `GET/POST /api/reports`, `GET/DELETE /api/reports/:id` | Raporlar (gerçek verilerden; `type`, `memberId`, `teamId`) |
 | `POST /api/reports/:id/narrative` | Rapora AI yorumu |
 
 ## 6. Davet güvenliği
@@ -240,6 +246,34 @@ lib/validations/ai.ts   AI çıktı şemaları (istemci + sunucu)
 
 **Maliyet kontrolü:** Dashboard değerlendirmesi ve rapor yorumu sayfa açılışında AI çağırmaz; yalnızca kullanıcı isteyince üretilir, sonra önbellekten (`peekCache`) gösterilir.
 
+## 9.1 Şirket yönetimi (Aşama 5)
+
+```
+services/admin.service.ts  genel bakış sayıları, denetim kaydı listesi (Türkçe açıklamalar)
+services/team.service.ts   ekipler, üyelik, liderlik, ekip iş yükü
+lib/audit-labels.ts        denetim işlem adları ve kategorileri
+lib/permissions/labels.ts  izinlerin Türkçe adları (roller sayfası)
+lib/search.ts              Türkçe harf duyarsız arama yardımcısı
+components/ui/relative-time.tsx  hydration güvenli "… önce" gösterimi
+```
+
+**Ekip lideri:** `TeamMember.isLead`. Yalnızca MANAGER veya ADMIN lider olabilir; ÇALIŞAN rolüne düşürülen kişinin liderlikleri aynı işlemde kaldırılır. Ekip lideri, ekip üyelerinin görevlerini görür (§8.4) ve ekip/çalışan raporu oluşturabilir. Ekip silme kalıcıdır; projeler silinmez, `teamId` boşaltılır.
+
+**Rapor kapsamları** (`REPORT_TYPE_PERMISSION`):
+
+| Tür | Yetki | Kapsam |
+| --- | --- | --- |
+| Kişisel türler, proje | `report:own` | Kullanıcının kendi kayıtları / üyesi olduğu proje |
+| Çalışan | `report:team` | ADMIN herkes; MANAGER yalnızca lideri olduğu ekiplerin üyeleri (diğerleri 404) |
+| Ekip | `report:team` | ADMIN tüm ekipler; MANAGER yalnızca lideri olduğu ekipler (diğerleri 404) |
+| Şirket | `report:company` | Yalnızca ADMIN |
+
+Toplu raporlarda (çalışan, ekip, şirket) başkalarının iş kayıtları `groupBy` ile **yalnızca sayılır**; başlık ve içerik sorgulanmaz bile (`workLogDetail: false`). Özel notlar hiçbir rapora girmez. Görev ve toplantılar yine raporu oluşturanın görünürlük kurallarıyla (`visibleTaskWhere`, `visibleMeetingWhere`) kesiştirilir. AI yorumuna yalnızca bu sayılar gider.
+
+**Denetim kaydı:** Tüm yönetim işlemleri `writeAudit` ile aynı veritabanı işleminde yazılır (`company.*`, `member.*`, `invitation.*`, `team.*`; önceki/sonraki değerler `metadata`'da). Liste, kişi adlarını yalnızca aynı şirketin üyelerinden çözer. Oturum işlemleri şirkete bağlı olmadığı için bu ekranda yoktur.
+
+**Türkçe arama:** Yerel veritabanı `C` yerel ayarında olduğundan `ILIKE` Türkçe harfleri katlamaz (`ç`≠`Ç`, `i`≠`İ`). `textSearch(alanlar, sorgu)` sorgunun Türkçe küçük/büyük, cümle ve başlık biçimlerini `OR` ile arar. Ekip adı benzersizliği JS'te `toLocaleLowerCase("tr-TR")` ile karşılaştırılır.
+
 ## 10. Yerel geliştirme veritabanı
 
 Sistemde PostgreSQL kurulu olmayabileceği için `scripts/db-dev.ts`, `@embedded-postgres` paketindeki PostgreSQL 17 ikili dosyalarıyla yerel bir sunucu çalıştırır. PostgreSQL, ASCII dışı karakter içeren yollarla çalışamadığından ikili dosyalar ve veri klasörü `~/.project-ai-assistant/` altına kopyalanır. Windows'un Türkçe yerel ayar adı da aynı sorunu çıkardığı için veritabanı `UTF8` kodlama ve `C` yerel ayarıyla oluşturulur. Production ortamında yönetilen bir PostgreSQL kullanılmalıdır.
@@ -248,4 +282,5 @@ Sistemde PostgreSQL kurulu olmayabileceği için `scripts/db-dev.ts`, `@embedded
 
 - Uygulama API'lerindeki rate limiter süreç belleğindedir. Birden fazla sunucu örneğiyle çalışırken Redis gibi paylaşılan bir depoya taşınmalıdır (arayüz buna hazır).
 - E-posta gönderim altyapısı yok: davet bağlantıları yöneticiye gösterilir ve elle paylaşılır, e-posta doğrulaması kapalıdır.
-- `C` yerel ayarı nedeniyle veritabanı düzeyindeki metin sıralaması Türkçe alfabeye göre değildir; gerektiğinde ICU collation eklenebilir.
+- `C` yerel ayarı nedeniyle veritabanı düzeyindeki metin sıralaması Türkçe alfabeye göre değildir; arama `lib/search.ts` varyantlarıyla telafi edilir. Production'da `tr-TR` ICU collation önerilir.
+- Şirket logosu ve profil fotoğrafları veritabanında data URL olarak saklanır; ölçeklenince nesne depolamaya taşınmalıdır.

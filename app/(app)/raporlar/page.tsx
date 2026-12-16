@@ -13,7 +13,7 @@ import { fmt } from "@/lib/format";
 import { requirePageContext } from "@/lib/tenant/page";
 import { REPORT_TYPE_LABELS, type ReportTypeKey } from "@/lib/validations/report";
 import { projectOptions } from "@/services/project.service";
-import { listReports } from "@/services/report.service";
+import { listReports, reportSubjects } from "@/services/report.service";
 
 export const metadata: Metadata = { title: "Raporlar" };
 
@@ -27,11 +27,11 @@ export default function ReportsPage() {
 
 async function Reports() {
   const ctx = await requirePageContext("report:own");
-  const [reports, projects] = await Promise.all([listReports(ctx), projectOptions(ctx)]);
-  const createButton = <ReportFormDialog projects={projects} trigger={<Button><Plus />Yeni rapor</Button>} />;
+  const [reports, projects, subjects] = await Promise.all([listReports(ctx), projectOptions(ctx), reportSubjects(ctx)]);
+  const createButton = <ReportFormDialog role={ctx.role} projects={projects} members={subjects.members} teams={subjects.teams} trigger={<Button><Plus />Yeni rapor</Button>} />;
   return (
     <>
-      <PageHeader title="Raporlar" description="Kayıtlarınızdan hesaplanan çalışma raporları. Raporlarınızı yalnızca siz görürsünüz." actions={createButton} />
+      <PageHeader title="Raporlar" description="Gerçek kayıtlardan hesaplanan çalışma raporları. Oluşturduğunuz raporları yalnızca siz görürsünüz." actions={createButton} />
       {reports.length === 0 ? (
         <EmptyState icon={BarChart3} title="Henüz rapor oluşturmadınız" description="Günlük, haftalık veya aylık çalışma raporu oluşturun; isterseniz yapay zekâya yorum yazdırın." action={createButton} />
       ) : (

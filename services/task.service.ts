@@ -1,5 +1,6 @@
 import type { Prisma, TaskStatus } from "@/lib/generated/prisma/client";
 import { prisma } from "@/lib/db/prisma";
+import { textSearch } from "@/lib/search";
 import { diff, logActivity } from "@/lib/activity";
 import { Errors } from "@/lib/errors";
 import { can } from "@/lib/permissions/roles";
@@ -43,7 +44,7 @@ export async function listTasks(actor: Actor, query: Partial<TaskListQuery> = {}
       query.priority ? { priority: query.priority } : {},
       query.projectId ? { projectId: query.projectId } : {},
       query.assigneeId ? { assigneeId: query.assigneeId } : {},
-      query.q ? { title: { contains: query.q, mode: "insensitive" } } : {},
+      query.q ? textSearch(["title"], query.q) : {},
     ],
   };
   return prisma.task.findMany({

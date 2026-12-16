@@ -1,5 +1,6 @@
 import type { Prisma } from "@/lib/generated/prisma/client";
 import { prisma } from "@/lib/db/prisma";
+import { textSearch } from "@/lib/search";
 import { Errors } from "@/lib/errors";
 import type { NoteInput, NoteUpdateInput } from "@/lib/validations/work";
 import { assertVisibleProject, readableNoteWhere } from "@/services/access";
@@ -37,7 +38,7 @@ export async function listNotes(actor: Actor, filter: { scope?: "mine" | "compan
         filter.scope === "mine" ? { authorId: actor.userId } : {},
         filter.scope === "company" ? { visibility: "COMPANY" } : {},
         filter.projectId ? { projectId: filter.projectId } : {},
-        filter.q ? { OR: [{ title: { contains: filter.q, mode: "insensitive" } }, { content: { contains: filter.q, mode: "insensitive" } }] } : {},
+        filter.q ? textSearch(["title", "content"], filter.q) : {},
       ],
     },
     // Sabitleme yalnızca yazarın kendi görünümünde öne alır; başkalarının sabitledikleri sıralamayı etkilemez.

@@ -50,6 +50,8 @@ export function ConfirmDelete({
               try {
                 await onConfirm();
                 setOpen(false);
+              } catch {
+                // Hata mesajını onConfirm gösterir; pencere açık kalır ki kullanıcı tekrar deneyebilsin.
               } finally {
                 setPending(false);
               }

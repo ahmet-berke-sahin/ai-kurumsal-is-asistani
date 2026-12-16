@@ -116,6 +116,7 @@ enum ReportType {
   COMPLETED_WORK
   PENDING_TASKS
   EMPLOYEE
+  TEAM
   COMPANY
 }
 

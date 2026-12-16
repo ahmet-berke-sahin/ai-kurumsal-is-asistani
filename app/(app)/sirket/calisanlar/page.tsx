@@ -1,42 +1,48 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { Crown, SearchX } from "lucide-react";
 import { InviteMemberForm } from "@/components/company/invite-member-form";
 import { MemberActions } from "@/components/company/member-actions";
+import { MemberFilters } from "@/components/company/member-filters";
 import { RevokeInvitationButton } from "@/components/company/revoke-invitation-button";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { EmptyState } from "@/components/feedback/empty-state";
+import { UserAvatar } from "@/components/layout/user-avatar";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { can, ROLE_LABELS } from "@/lib/permissions/roles";
+import { can, ROLE_LABELS, ROLES, type Role } from "@/lib/permissions/roles";
 import { requirePageContext } from "@/lib/tenant/page";
-import { initials } from "@/lib/utils/initials";
-import { listInvitations, listMembers } from "@/services/company.service";
+import { listInvitations, listMembers, type MemberFilters as Filters } from "@/services/company.service";
 
 export const metadata: Metadata = { title: "Çalışanlar" };
 
-const dateFmt = new Intl.DateTimeFormat("tr-TR", { day: "numeric", month: "short", year: "numeric" });
+const dateFmt = new Intl.DateTimeFormat("tr-TR", { day: "numeric", month: "short", year: "numeric", timeZone: "Europe/Istanbul" });
 
-export default function MembersPage() {
+export default function MembersPage(props: PageProps<"/sirket/calisanlar">) {
   return (
-    <div className="grid gap-8">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Çalışanlar</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Şirketinizin üyeleri, rolleri ve bekleyen davetler.</p>
-      </div>
-      <Suspense fallback={<Skeleton className="h-72 rounded-xl" />}>
-        <MembersContent />
-      </Suspense>
-    </div>
+    <Suspense fallback={<Skeleton className="h-72 rounded-xl" />}>
+      <MembersContent {...props} />
+    </Suspense>
   );
 }
 
-async function MembersContent() {
+function parseFilters(sp: Record<string, string | string[] | undefined>): Filters {
+  const one = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : undefined);
+  const role = one("rol");
+  const status = one("durum");
+  return {
+    q: one("ara"),
+    role: ROLES.includes(role as Role) ? (role as Role) : undefined,
+    status: status === "ACTIVE" || status === "DISABLED" ? status : undefined,
+  };
+}
+
+async function MembersContent({ searchParams }: PageProps<"/sirket/calisanlar">) {
   const ctx = await requirePageContext("member:read");
   const isAdmin = can(ctx.role, "member:invite");
-  const [members, invitations] = await Promise.all([
-    listMembers(ctx),
-    isAdmin ? listInvitations(ctx) : Promise.resolve([]),
-  ]);
+  const filters = parseFilters(await searchParams);
+  const filtered = Boolean(filters.q || filters.role || filters.status);
+  const [members, invitations] = await Promise.all([listMembers(ctx, filters), isAdmin ? listInvitations(ctx) : Promise.resolve([])]);
 
   return (
     <>
@@ -53,33 +59,56 @@ async function MembersContent() {
       )}
 
       <Card className="gap-0 py-0">
-        <CardHeader className="border-b py-4">
-          <CardTitle className="text-base">Üyeler ({members.length})</CardTitle>
+        <CardHeader className="grid gap-3 border-b py-4">
+          <CardTitle className="text-base">
+            {filtered ? `Sonuçlar (${members.length})` : `Üyeler (${members.length})`}
+          </CardTitle>
+          <MemberFilters />
         </CardHeader>
-        <ul className="divide-y">
-          {members.map((m) => (
-            <li key={m.id} className="flex items-center gap-3 px-6 py-3">
-              <Avatar className="size-9">
-                <AvatarFallback className="bg-secondary text-xs">{initials(m.user.name)}</AvatarFallback>
-              </Avatar>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium">
-                  {m.user.name}
-                  {m.user.id === ctx.userId && <span className="ml-1.5 text-xs text-muted-foreground">(siz)</span>}
-                </p>
-                <p className="truncate text-xs text-muted-foreground">{m.user.email}</p>
-              </div>
-              <p className="hidden text-xs text-muted-foreground md:block">Katılım: {dateFmt.format(m.joinedAt)}</p>
-              <Badge variant={m.role === "ADMIN" ? "default" : "secondary"}>{ROLE_LABELS[m.role]}</Badge>
-              {m.status === "DISABLED" && <Badge variant="destructive">Devre dışı</Badge>}
-              {isAdmin && m.user.id !== ctx.userId ? (
-                <MemberActions memberId={m.id} role={m.role} status={m.status} />
-              ) : (
-                <span className="size-8" />
-              )}
-            </li>
-          ))}
-        </ul>
+        {members.length === 0 ? (
+          <EmptyState icon={SearchX} compact title="Eşleşen çalışan yok" description="Arama veya filtreleri değiştirin." />
+        ) : (
+          <ul className="divide-y">
+            {members.map((m) => {
+              const self = m.user.id === ctx.userId;
+              const title = m.jobTitle ?? m.user.jobTitle;
+              return (
+                <li key={m.id} className="flex items-center gap-3 px-6 py-3">
+                  <UserAvatar user={m.user} className="size-9" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">
+                      {m.user.name}
+                      {self && <span className="ml-1.5 text-xs font-normal text-muted-foreground">(siz)</span>}
+                    </p>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {[title, m.user.email].filter(Boolean).join(" · ")}
+                    </p>
+                    {m.teamMembers.length > 0 && (
+                      <div className="mt-1 flex flex-wrap gap-1">
+                        {m.teamMembers.map((t) => (
+                          <Badge key={t.team.id} variant="outline" className="gap-1 px-1.5 py-0 text-[11px] font-normal">
+                            {t.isLead && <Crown className="size-3" aria-label="Ekip lideri" />}
+                            {t.team.name}
+                          </Badge>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  <p className="hidden text-xs text-muted-foreground lg:block">Katılım: {dateFmt.format(m.joinedAt)}</p>
+                  <div className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center">
+                    <Badge variant={m.role === "ADMIN" ? "default" : "secondary"}>{ROLE_LABELS[m.role]}</Badge>
+                    {m.status === "DISABLED" && <Badge variant="destructive">Devre dışı</Badge>}
+                  </div>
+                  {isAdmin ? (
+                    <MemberActions memberId={m.id} name={m.user.name} role={m.role} status={m.status} jobTitle={m.jobTitle} self={self} />
+                  ) : (
+                    <span className="size-8 shrink-0" />
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </Card>
 
       {isAdmin && invitations.length > 0 && (

@@ -3,25 +3,41 @@ import { prisma } from "@/lib/db/prisma";
 import { Errors } from "@/lib/errors";
 import type { Prisma } from "@/lib/generated/prisma/client";
 import { addDays, dayKey, zonedToUtc } from "@/lib/utils/dates";
-import { REPORT_TYPE_LABELS, type ReportRequest, type ReportTypeKey } from "@/lib/validations/report";
-import { assertVisibleProject, visibleMeetingWhere, visibleTaskWhere } from "@/services/access";
+import { can } from "@/lib/permissions/roles";
+import { REPORT_TYPE_LABELS, REPORT_TYPE_PERMISSION, type ReportRequest, type ReportTypeKey } from "@/lib/validations/report";
+import { assertVisibleProject, ledTeamUserIds, visibleMeetingWhere, visibleTaskWhere } from "@/services/access";
+import { listTeamOptions } from "@/services/team.service";
 import type { Actor } from "@/services/company.service";
 
 /**
  * Raporlar. `data` alanındaki her şey veritabanından HESAPLANIR (AI yok).
  * AI yorumu ayrı bir adımda üretilir ve `aiNarrative` alanında ayrı saklanır (bkz. services/ai/report-generator.ts).
- * Raporlar kişiseldir: yalnızca oluşturan kişi görür. İş kayıtları yalnızca kullanıcının kendi kayıtlarıdır.
+ * Raporlar kişiseldir: yalnızca oluşturan kişi görür.
+ *
+ * Kapsamlar ve yetki:
+ *  - Kişisel türler (günlük/haftalık/aylık/tamamlanan/bekleyen): kullanıcının kendi görevleri ve İÇERİKLİ kendi iş kayıtları.
+ *  - Proje: görünür projenin görevleri; iş kayıtları yine yalnızca kullanıcının kendi kayıtları.
+ *  - Çalışan / Ekip (report:team): ADMIN herkes için; ekip yöneticisi yalnızca LİDERİ olduğu ekiplerin üyeleri için.
+ *  - Şirket (report:company): yalnızca ADMIN.
+ * Çalışan, ekip ve şirket raporlarında başkalarının iş kayıtları yalnızca ADET olarak sayılır;
+ * başlık ve içerikleri rapora girmez. Özel notlar hiçbir rapora girmez.
  */
 
 type TaskRow = { id: string; title: string; project: string | null; assignee: string | null; priority: string; dueDate: string | null; completedAt: string | null; overdue: boolean };
 
+export type ReportKind = "personal" | "project" | "employee" | "team" | "company";
+
 export type ReportData = {
-  kind: "personal" | "project";
+  kind: ReportKind;
   project: { id: string; name: string; status: string } | null;
+  /** Çalışan/ekip/şirket raporunun konusu. Eski raporlarda bulunmayabilir. */
+  subject?: { label: string; name: string } | null;
+  /** false → iş kayıtları yalnızca adet olarak sayıldı (içerik yok). Eski raporlarda bulunmaz (= true). */
+  workLogDetail?: boolean;
   totals: { completedTasks: number; openTasks: number; overdueTasks: number; workLogs: number; meetings: number; completedItems: number; progress: number | null };
   series: { key: string; label: string; completedTasks: number; workLogs: number }[];
   byProject: { name: string; completedTasks: number; workLogs: number }[];
-  byMember: { name: string; completedTasks: number; openTasks: number }[];
+  byMember: { name: string; completedTasks: number; openTasks: number; workLogs?: number }[];
   statusCounts: Record<string, number>;
   completedTasks: TaskRow[];
   openTasks: TaskRow[];
@@ -37,7 +53,7 @@ const taskSelect = {
   completedAt: true,
   status: true,
   project: { select: { name: true } },
-  assignee: { select: { name: true } },
+  assignee: { select: { id: true, name: true } },
 } satisfies Prisma.TaskSelect;
 
 const shortLabel = new Intl.DateTimeFormat("tr-TR", { day: "numeric", month: "short", timeZone: "UTC" });
@@ -55,10 +71,88 @@ function toRow(t: Prisma.TaskGetPayload<{ select: typeof taskSelect }>, now: Dat
   };
 }
 
-function periodTitle(type: ReportTypeKey, from: string, to: string, projectName?: string) {
+function periodTitle(type: ReportTypeKey, from: string, to: string, subjectName?: string) {
   const fmt = new Intl.DateTimeFormat("tr-TR", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
   const period = from === to ? fmt.format(new Date(from)) : fmt.formatRange(new Date(from), new Date(to));
-  return `${projectName ? `${projectName} · ` : ""}${REPORT_TYPE_LABELS[type]} · ${period}`;
+  return `${subjectName ? `${subjectName} · ` : ""}${REPORT_TYPE_LABELS[type]} · ${period}`;
+}
+
+/** Rapor kapsamı: kimin görevleri/iş kayıtları/toplantıları. Yetki burada denetlenir. */
+type Scope = {
+  kind: ReportKind;
+  project: ReportData["project"];
+  subject: ReportData["subject"];
+  /** null → şirketteki herkes (yalnızca şirket raporu). */
+  userIds: string[] | null;
+  /** Ekip/şirket raporunda üye dağılımı için isimler. */
+  members: { userId: string; name: string }[];
+};
+
+async function resolveScope(actor: Actor, input: ReportRequest): Promise<Scope> {
+  if (!can(actor.role, REPORT_TYPE_PERMISSION[input.type])) throw Errors.forbidden();
+
+  if (input.type === "PROJECT") {
+    await assertVisibleProject(actor, input.projectId!);
+    const project = await prisma.project.findUniqueOrThrow({ where: { id: input.projectId! }, select: { id: true, name: true, status: true } });
+    return { kind: "project", project, subject: null, userIds: [actor.userId], members: [] };
+  }
+
+  if (input.type === "EMPLOYEE") {
+    const member = await prisma.companyMember.findFirst({
+      where: { id: input.memberId!, companyId: actor.companyId },
+      select: { userId: true, user: { select: { name: true } } },
+    });
+    if (!member) throw Errors.notFound("Çalışan");
+    if (!can(actor.role, "report:company")) {
+      const allowed = await ledTeamUserIds(actor);
+      // Varlığı sızdırmamak için yetkisiz durumda da "bulunamadı".
+      if (!allowed.includes(member.userId)) throw Errors.notFound("Çalışan");
+    }
+    return {
+      kind: "employee",
+      project: null,
+      subject: { label: "Çalışan", name: member.user.name },
+      userIds: [member.userId],
+      members: [{ userId: member.userId, name: member.user.name }],
+    };
+  }
+
+  if (input.type === "TEAM") {
+    const team = await prisma.team.findFirst({
+      where: {
+        id: input.teamId!,
+        companyId: actor.companyId,
+        deletedAt: null,
+        ...(can(actor.role, "report:company") ? {} : { members: { some: { memberId: actor.memberId, isLead: true } } }),
+      },
+      select: {
+        name: true,
+        members: { where: { member: { status: "ACTIVE" } }, select: { member: { select: { userId: true, user: { select: { name: true } } } } } },
+      },
+    });
+    if (!team) throw Errors.notFound("Ekip");
+    const members = team.members.map((m) => ({ userId: m.member.userId, name: m.member.user.name }));
+    return { kind: "team", project: null, subject: { label: "Ekip", name: team.name }, userIds: members.map((m) => m.userId), members };
+  }
+
+  if (input.type === "COMPANY") {
+    const [company, members] = await Promise.all([
+      prisma.company.findUniqueOrThrow({ where: { id: actor.companyId }, select: { name: true } }),
+      prisma.companyMember.findMany({
+        where: { companyId: actor.companyId, status: "ACTIVE" },
+        select: { userId: true, user: { select: { name: true } } },
+      }),
+    ]);
+    return {
+      kind: "company",
+      project: null,
+      subject: { label: "Şirket", name: company.name },
+      userIds: null,
+      members: members.map((m) => ({ userId: m.userId, name: m.user.name })),
+    };
+  }
+
+  return { kind: "personal", project: null, subject: null, userIds: [actor.userId], members: [] };
 }
 
 export async function buildReportData(actor: Actor, input: ReportRequest, now = new Date()): Promise<ReportData> {
@@ -66,52 +160,86 @@ export async function buildReportData(actor: Actor, input: ReportRequest, now = 
   const end = addDays(zonedToUtc(`${input.to}T00:00`), 1);
   const dateFrom = new Date(`${input.from}T00:00:00Z`);
   const dateTo = new Date(`${input.to}T00:00:00Z`);
+  const scope = await resolveScope(actor, input);
+  const { project } = scope;
+  const aggregate = scope.kind === "employee" || scope.kind === "team" || scope.kind === "company";
   const taskWhere = await visibleTaskWhere(actor);
 
-  let project: ReportData["project"] = null;
-  if (input.type === "PROJECT") {
-    await assertVisibleProject(actor, input.projectId!);
-    const p = await prisma.project.findUniqueOrThrow({ where: { id: input.projectId! }, select: { id: true, name: true, status: true } });
-    project = p;
-  }
+  // Görev kapsamı. Her durumda aktörün görebildiği görevlerle (taskWhere) kesişir.
+  const taskScope: Prisma.TaskWhereInput = project
+    ? { projectId: project.id }
+    : scope.userIds === null
+      ? {}
+      : { assigneeId: { in: scope.userIds } };
+  const workLogUsers: Prisma.WorkLogWhereInput = scope.userIds === null ? {} : { userId: { in: scope.userIds } };
+  const meetingScope: Prisma.MeetingWhereInput = project
+    ? { projectId: project.id }
+    : scope.userIds === null
+      ? {}
+      : { participants: { some: { userId: { in: scope.userIds } } } };
+  const workLogWhere: Prisma.WorkLogWhereInput = {
+    AND: [
+      { companyId: actor.companyId, deletedAt: null, workDate: { gte: dateFrom, lte: dateTo } },
+      workLogUsers,
+      project ? { projectId: project.id } : {},
+    ],
+  };
 
-  // Kişisel raporda: kullanıcıya atanan görevler. Proje raporunda: projenin (görünür) tüm görevleri.
-  const scope: Prisma.TaskWhereInput = project ? { projectId: project.id } : { assigneeId: actor.userId };
-
-  const [completed, open, statusGroups, logs, meetings] = await Promise.all([
+  const [completed, open, statusGroups, logs, logCounts, meetings] = await Promise.all([
     prisma.task.findMany({
-      where: { AND: [taskWhere, scope, { status: "DONE", completedAt: { gte: start, lt: end } }] },
+      where: { AND: [taskWhere, taskScope, { status: "DONE", completedAt: { gte: start, lt: end } }] },
       orderBy: { completedAt: "asc" },
-      take: 300,
+      take: 500,
       select: taskSelect,
     }),
     prisma.task.findMany({
-      where: { AND: [taskWhere, scope, { status: { not: "DONE" } }] },
+      where: { AND: [taskWhere, taskScope, { status: { not: "DONE" } }] },
       orderBy: [{ dueDate: { sort: "asc", nulls: "last" } }],
-      take: 300,
+      take: 500,
       select: taskSelect,
     }),
-    prisma.task.groupBy({ by: ["status"], where: { AND: [taskWhere, scope] }, _count: { _all: true } }),
-    // İş kayıtları HER ZAMAN yalnızca kullanıcının kendi kayıtlarıdır (proje raporunda da).
-    prisma.workLog.findMany({
-      where: {
-        companyId: actor.companyId,
-        userId: actor.userId,
-        deletedAt: null,
-        workDate: { gte: dateFrom, lte: dateTo },
-        ...(project ? { projectId: project.id } : {}),
-      },
-      orderBy: { workDate: "asc" },
-      take: 200,
-      select: { id: true, title: true, workDate: true, completedItems: true, pendingItems: true, project: { select: { name: true } } },
-    }),
+    prisma.task.groupBy({ by: ["status"], where: { AND: [taskWhere, taskScope] }, _count: { _all: true } }),
+    // Kişisel/proje raporu: kullanıcının KENDİ iş kayıtları, içerikleriyle.
+    aggregate
+      ? Promise.resolve([])
+      : prisma.workLog.findMany({
+          where: workLogWhere,
+          orderBy: { workDate: "asc" },
+          take: 200,
+          select: { id: true, title: true, workDate: true, completedItems: true, pendingItems: true, project: { select: { name: true } } },
+        }),
+    // Çalışan/ekip/şirket raporu: yalnızca ADET (gün, proje, kişi). Başlık ve içerik okunmaz.
+    aggregate
+      ? prisma.workLog.groupBy({ by: ["workDate", "projectId", "userId"], where: workLogWhere, _count: { _all: true } })
+      : Promise.resolve([]),
     prisma.meeting.findMany({
-      where: { AND: [visibleMeetingWhere(actor), { startsAt: { gte: start, lt: end } }, project ? { projectId: project.id } : { participants: { some: { userId: actor.userId } } }] },
+      where: { AND: [visibleMeetingWhere(actor), { startsAt: { gte: start, lt: end } }, meetingScope] },
       orderBy: { startsAt: "asc" },
       take: 100,
       select: { id: true, title: true, startsAt: true, decisions: true },
     }),
   ]);
+
+  const projectNames = new Map(
+    aggregate && logCounts.some((g) => g.projectId)
+      ? (
+          await prisma.project.findMany({
+            where: { companyId: actor.companyId, id: { in: [...new Set(logCounts.map((g) => g.projectId).filter((x): x is string => Boolean(x)))] } },
+            select: { id: true, name: true },
+          })
+        ).map((p) => [p.id, p.name])
+      : [],
+  );
+  // Ortak biçim: her iş kaydı (veya adet grubu) için gün, proje ve kişi.
+  const logEntries: { date: string; project: string | null; userId: string | null; count: number }[] = aggregate
+    ? logCounts.map((g) => ({
+        date: g.workDate.toISOString().slice(0, 10),
+        project: g.projectId ? (projectNames.get(g.projectId) ?? null) : null,
+        userId: g.userId,
+        count: g._count._all,
+      }))
+    : logs.map((l) => ({ date: l.workDate.toISOString().slice(0, 10), project: l.project?.name ?? null, userId: actor.userId, count: 1 }));
+  const totalLogs = logEntries.reduce((s, e) => s + e.count, 0);
 
   const completedRows = completed.map((t) => toRow(t, now));
   const openRows = open.map((t) => toRow(t, now));
@@ -126,47 +254,60 @@ export async function buildReportData(actor: Actor, input: ReportRequest, now = 
       key,
       label: shortLabel.format(d),
       completedTasks: completedRows.filter((t) => t.completedAt === key).length,
-      workLogs: logs.filter((l) => l.workDate.toISOString().slice(0, 10) === key).length,
+      workLogs: logEntries.filter((l) => l.date === key).reduce((s, e) => s + e.count, 0),
     });
   }
 
   const projectMap = new Map<string, { name: string; completedTasks: number; workLogs: number }>();
-  const bump = (name: string | null, field: "completedTasks" | "workLogs") => {
+  const bump = (name: string | null, field: "completedTasks" | "workLogs", n = 1) => {
     const key = name ?? "Projesiz";
     const row = projectMap.get(key) ?? { name: key, completedTasks: 0, workLogs: 0 };
-    row[field]++;
+    row[field] += n;
     projectMap.set(key, row);
   };
   completedRows.forEach((t) => bump(t.project, "completedTasks"));
-  logs.forEach((l) => bump(l.project?.name ?? null, "workLogs"));
+  logEntries.forEach((l) => bump(l.project, "workLogs", l.count));
 
-  const memberMap = new Map<string, { name: string; completedTasks: number; openTasks: number }>();
-  if (project) {
-    const m = (name: string | null) => {
-      const key = name ?? "Atanmamış";
-      const row = memberMap.get(key) ?? { name: key, completedTasks: 0, openTasks: 0 };
-      memberMap.set(key, row);
-      return row;
+  // Üye dağılımı: proje, ekip ve şirket raporlarında.
+  const memberMap = new Map<string, { name: string; completedTasks: number; openTasks: number; workLogs?: number }>();
+  if (project || scope.kind === "team" || scope.kind === "company") {
+    const withLogs = scope.kind !== "project";
+    for (const m of scope.members) memberMap.set(m.userId, { name: m.name, completedTasks: 0, openTasks: 0, ...(withLogs ? { workLogs: 0 } : {}) });
+    const row = (id: string | null, name: string | null) => {
+      const key = id ?? "__none";
+      const r = memberMap.get(key) ?? { name: name ?? "Atanmamış", completedTasks: 0, openTasks: 0, ...(withLogs ? { workLogs: 0 } : {}) };
+      memberMap.set(key, r);
+      return r;
     };
-    completedRows.forEach((t) => m(t.assignee).completedTasks++);
-    openRows.forEach((t) => m(t.assignee).openTasks++);
+    completed.forEach((t) => row(t.assignee?.id ?? null, t.assignee?.name ?? null).completedTasks++);
+    open.forEach((t) => row(t.assignee?.id ?? null, t.assignee?.name ?? null).openTasks++);
+    if (withLogs) {
+      for (const e of logEntries) {
+        const r = e.userId ? memberMap.get(e.userId) : undefined;
+        if (r) r.workLogs = (r.workLogs ?? 0) + e.count;
+      }
+    }
   }
 
   return {
-    kind: project ? "project" : "personal",
+    kind: scope.kind,
     project,
+    subject: scope.subject,
+    workLogDetail: !aggregate,
     totals: {
       completedTasks: completedRows.length,
       openTasks: openRows.length,
       overdueTasks: openRows.filter((t) => t.overdue).length,
-      workLogs: logs.length,
+      workLogs: totalLogs,
       meetings: meetings.length,
       completedItems: logs.reduce((s, l) => s + l.completedItems.length, 0),
       progress: project && totalInScope ? Math.round(((statusCounts.DONE ?? 0) / totalInScope) * 100) : null,
     },
     series,
     byProject: [...projectMap.values()].sort((a, b) => b.completedTasks + b.workLogs - (a.completedTasks + a.workLogs)),
-    byMember: [...memberMap.values()].sort((a, b) => b.completedTasks - a.completedTasks),
+    byMember: [...memberMap.values()]
+      .sort((a, b) => b.completedTasks - a.completedTasks || b.openTasks - a.openTasks || a.name.localeCompare(b.name, "tr"))
+      .slice(0, 100),
     statusCounts,
     completedTasks: completedRows,
     openTasks: openRows,
@@ -179,6 +320,25 @@ export async function buildReportData(actor: Actor, input: ReportRequest, now = 
       pendingItems: l.pendingItems,
     })),
     meetings: meetings.map((m) => ({ id: m.id, title: m.title, startsAt: m.startsAt.toISOString(), decisions: m.decisions })),
+  };
+}
+
+/** Rapor formundaki seçenekler: aktörün rapor oluşturabileceği çalışanlar ve ekipler. */
+export async function reportSubjects(actor: Actor) {
+  if (!can(actor.role, "report:team")) return { members: [], teams: [] };
+  const all = can(actor.role, "report:company");
+  const userIds = all ? null : await ledTeamUserIds(actor);
+  const [members, teams] = await Promise.all([
+    prisma.companyMember.findMany({
+      where: { companyId: actor.companyId, ...(userIds ? { userId: { in: userIds } } : {}) },
+      orderBy: [{ status: "asc" }, { user: { name: "asc" } }],
+      select: { id: true, status: true, user: { select: { name: true } } },
+    }),
+    listTeamOptions(actor),
+  ]);
+  return {
+    members: members.map((m) => ({ id: m.id, name: m.status === "DISABLED" ? `${m.user.name} (devre dışı)` : m.user.name })),
+    teams,
   };
 }
 
@@ -203,10 +363,10 @@ export async function createReport(actor: Actor, input: ReportRequest, now = new
       companyId: actor.companyId,
       createdById: actor.userId,
       type: input.type,
-      title: periodTitle(input.type, input.from, input.to, data.project?.name),
+      title: periodTitle(input.type, input.from, input.to, data.project?.name ?? (data.kind === "company" ? undefined : data.subject?.name)),
       periodStart: new Date(`${input.from}T00:00:00Z`),
       periodEnd: new Date(`${input.to}T00:00:00Z`),
-      scope: { projectId: input.projectId ?? null },
+      scope: { projectId: input.projectId ?? null, memberId: input.memberId ?? null, teamId: input.teamId ?? null },
       data: data as unknown as Prisma.InputJsonValue,
     },
     select: { id: true },

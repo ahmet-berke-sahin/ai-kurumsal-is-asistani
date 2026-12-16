@@ -10,7 +10,7 @@ import { PRIORITY_LABELS } from "@/lib/labels";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { UserAvatar } from "@/components/layout/user-avatar";
-import { relativeTime } from "@/components/notifications/notification-meta";
+import { RelativeTime } from "@/components/ui/relative-time";
 import { TaskFormDialog } from "@/components/tasks/task-form-dialog";
 import { TaskSheet } from "@/components/tasks/task-sheet";
 import { TaskTable } from "@/components/tasks/task-table";
@@ -124,7 +124,7 @@ export function MeetingNotes({ meetingId, notes, currentUserId, isAdmin }: { mee
               <div className="min-w-0 flex-1 rounded-lg bg-muted/60 px-3 py-2">
                 <div className="flex items-center gap-2">
                   <span className="text-sm font-medium">{n.author?.name ?? "Silinmiş kullanıcı"}</span>
-                  <span className="text-xs text-muted-foreground">{relativeTime(n.createdAt)}</span>
+                  <span className="text-xs text-muted-foreground"><RelativeTime date={n.createdAt} /></span>
                   {(n.author?.id === currentUserId || isAdmin) && (
                     <ConfirmDelete
                       trigger={<Button variant="ghost" size="icon" className="ml-auto size-6 text-muted-foreground" aria-label="Notu sil"><Trash2 className="size-3.5" /></Button>}

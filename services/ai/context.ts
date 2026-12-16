@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/db/prisma";
+import { textSearch } from "@/lib/search";
 import type { Prisma } from "@/lib/generated/prisma/client";
 import { addDays, dateOnlyKey, dayKey, startOfDay, zonedToUtc } from "@/lib/utils/dates";
 import { readableNoteWhere, visibleMeetingWhere, visibleProjectWhere, visibleTaskWhere } from "@/services/access";
@@ -97,7 +98,7 @@ export async function retrieveContext(actor: Actor, question: string, now = new 
   });
   const projectIds = matched.map((p) => p.id);
   const textMatch = (fields: string[]) =>
-    words.length ? { OR: fields.flatMap((f) => words.map((w) => ({ [f]: { contains: w, mode: "insensitive" } }))) } : null;
+    words.length ? { OR: words.flatMap((w) => textSearch(fields, w).OR) } : null;
 
   const taskWhere = await visibleTaskWhere(actor);
   const taskSelect = {

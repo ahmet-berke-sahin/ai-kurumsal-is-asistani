@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { ArrowLeft, CalendarDays, CalendarRange, ClipboardList, ListChecks, UserRound, Users } from "lucide-react";
+import { ArrowLeft, CalendarDays, CalendarRange, ClipboardList, ListChecks, UserRound, Users, UsersRound } from "lucide-react";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { MeetingList } from "@/components/meetings/meeting-list";
 import { ProjectActions } from "@/components/projects/project-actions";
@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils";
 import { listMeetings } from "@/services/meeting.service";
 import { getProject, memberOptions, projectOptions } from "@/services/project.service";
 import { listTasks } from "@/services/task.service";
+import { listTeamOptions } from "@/services/team.service";
 import { listWorkLogs } from "@/services/worklog.service";
 
 export const metadata: Metadata = { title: "Proje detayı" };
@@ -81,6 +82,12 @@ async function ProjectDetail({ params, searchParams }: PageProps<"/projeler/[id]
                   Sahibi: {project.owner.name}
                 </span>
               )}
+              {project.team && (
+                <span className="inline-flex items-center gap-1">
+                  <UsersRound className="size-3.5" />
+                  Ekip: {project.team.name}
+                </span>
+              )}
               {(project.startDate || project.endDate) && (
                 <span className="inline-flex items-center gap-1">
                   <CalendarRange className="size-3.5" />
@@ -91,7 +98,7 @@ async function ProjectDetail({ params, searchParams }: PageProps<"/projeler/[id]
           </div>
           {project.canManage && (
             <div className="flex shrink-0 gap-2">
-              <ProjectActions project={project} />
+              <ProjectActions project={project} teams={await listTeamOptions(ctx)} />
             </div>
           )}
         </div>

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Laptop, Loader2, LogOut, Smartphone } from "lucide-react";
 import { toast } from "sonner";
-import { relativeTime } from "@/components/notifications/notification-meta";
+import { RelativeTime } from "@/components/ui/relative-time";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -78,7 +78,7 @@ export function SessionList({ reloadKey = 0 }: { reloadKey?: number }) {
                   {s.current && <Badge variant="secondary" className="bg-success/15 text-[oklch(0.45_0.11_155)]">Bu cihaz</Badge>}
                 </p>
                 <p className="truncate text-xs text-muted-foreground">
-                  {s.ipAddress && s.ipAddress !== "unknown" ? `${s.ipAddress} · ` : ""}Son etkinlik {relativeTime(s.updatedAt)}
+                  {s.ipAddress && s.ipAddress !== "unknown" ? `${s.ipAddress} · ` : ""}Son etkinlik <RelativeTime date={s.updatedAt} />
                 </p>
               </div>
               {!s.current && (

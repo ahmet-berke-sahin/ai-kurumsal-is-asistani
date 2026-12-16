@@ -7,29 +7,9 @@ import { toast } from "sonner";
 import { UserAvatar } from "@/components/layout/user-avatar";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api/client";
+import { ACCEPTED_IMAGE_TYPES as ACCEPTED, MAX_IMAGE_INPUT_BYTES as MAX_INPUT_BYTES, toSquareDataUrl } from "@/lib/utils/image";
 
-const ACCEPTED = ["image/png", "image/jpeg", "image/webp"];
-const MAX_INPUT_BYTES = 8 * 1024 * 1024;
 const SIZE = 256;
-
-/**
- * Seçilen görseli tarayıcıda 256×256 kare olarak kırpıp WebP'ye dönüştürür.
- * Böylece sunucuya yalnızca birkaç on KB'lık küçük bir görsel gider;
- * sunucu biçim ve boyutu ayrıca doğrular.
- */
-async function toAvatarDataUrl(file: File): Promise<string> {
-  const bitmap = await createImageBitmap(file);
-  const side = Math.min(bitmap.width, bitmap.height);
-  const canvas = document.createElement("canvas");
-  canvas.width = SIZE;
-  canvas.height = SIZE;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Görsel işlenemedi.");
-  ctx.drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, SIZE, SIZE);
-  bitmap.close();
-  const webp = canvas.toDataURL("image/webp", 0.85);
-  return webp.startsWith("data:image/webp") ? webp : canvas.toDataURL("image/jpeg", 0.85);
-}
 
 export function AvatarUploader({ name, image }: { name: string; image: string | null }) {
   const router = useRouter();
@@ -43,7 +23,8 @@ export function AvatarUploader({ name, image }: { name: string; image: string | 
     if (file.size > MAX_INPUT_BYTES) return toast.error("Görsel 8 MB'tan küçük olmalı.");
     setPending(true);
     try {
-      const dataUrl = await toAvatarDataUrl(file);
+      // Tarayıcıda 256×256 kare olarak kırpılır; sunucuya yalnızca küçük bir görsel gider.
+      const dataUrl = await toSquareDataUrl(file, SIZE, "cover");
       await api("/api/me/avatar", { method: "PUT", body: { dataUrl } });
       setPreview(dataUrl);
       toast.success("Profil fotoğrafı güncellendi.");

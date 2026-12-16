@@ -43,6 +43,10 @@ async function ReportDetail({ params }: PageProps<"/raporlar/[id]">) {
   const type = report.type as ReportTypeKey;
   const showCompleted = type !== "PENDING_TASKS";
   const showOpen = type !== "COMPLETED_WORK";
+  // Eski raporlarda bu alanlar yoktur: iş kayıtları içerikli kabul edilir.
+  const workLogDetail = d.workLogDetail !== false;
+  const showAssignee = Boolean(d.project) || d.kind === "team" || d.kind === "company";
+  const hasMemberLogs = d.byMember.some((m) => m.workLogs !== undefined);
 
   return (
     <div className="grid grid-cols-1 gap-6">
@@ -55,6 +59,11 @@ async function ReportDetail({ params }: PageProps<"/raporlar/[id]">) {
           <div className="min-w-0">
             <Badge variant="outline" className="mb-2 font-normal">{REPORT_TYPE_LABELS[type] ?? type}</Badge>
             <h2 className="text-2xl font-semibold tracking-tight">{report.title}</h2>
+            {d.subject && (
+              <p className="mt-1 text-sm">
+                <span className="text-muted-foreground">{d.subject.label}:</span> <span className="font-medium">{d.subject.name}</span>
+              </p>
+            )}
             <p className="mt-1 text-sm text-muted-foreground">
               Dönem: {fmt.dateOnly(report.periodStart)} – {fmt.dateOnly(report.periodEnd)} · Oluşturuldu: {fmt.dateTime(report.createdAt)}
             </p>
@@ -69,7 +78,7 @@ async function ReportDetail({ params }: PageProps<"/raporlar/[id]">) {
         <div className="flex items-center gap-2 text-sm font-semibold">
           <Database className="size-4 text-muted-foreground" />
           Gerçek veriler
-          <span className="font-normal text-muted-foreground">· rapor oluşturulduğu andaki kayıtlarınızdan hesaplandı</span>
+          <span className="font-normal text-muted-foreground">· rapor oluşturulduğu andaki kayıtlardan hesaplandı</span>
         </div>
 
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
@@ -110,9 +119,12 @@ async function ReportDetail({ params }: PageProps<"/raporlar/[id]">) {
           )}
           {d.byMember.length > 0 && (
             <Card className="gap-3">
-              <CardHeader><CardTitle className="text-sm">Ekip üyelerine göre</CardTitle></CardHeader>
+              <CardHeader><CardTitle className="text-sm">Çalışanlara göre</CardTitle></CardHeader>
               <CardContent>
-                <SimpleTable head={["Üye", "Tamamlanan", "Açık"]} rows={d.byMember.map((m) => [m.name, m.completedTasks, m.openTasks])} />
+                <SimpleTable
+                  head={hasMemberLogs ? ["Çalışan", "Tamamlanan", "Açık", "İş kaydı"] : ["Çalışan", "Tamamlanan", "Açık"]}
+                  rows={d.byMember.map((m) => (hasMemberLogs ? [m.name, m.completedTasks, m.openTasks, m.workLogs ?? 0] : [m.name, m.completedTasks, m.openTasks]))}
+                />
               </CardContent>
             </Card>
           )}
@@ -121,18 +133,26 @@ async function ReportDetail({ params }: PageProps<"/raporlar/[id]">) {
         {showCompleted && (
           <Section title={`Tamamlanan görevler (${d.completedTasks.length})`} empty="Bu dönemde tamamlanan görev yok.">
             {d.completedTasks.map((t) => (
-              <TaskLine key={t.id} id={t.id} title={t.title} meta={[t.project, t.assignee && d.project ? t.assignee : null, t.completedAt && `Tamamlandı: ${fmt.dateOnlyShort(t.completedAt)}`]} priority={t.priority as PriorityKey} />
+              <TaskLine key={t.id} id={t.id} title={t.title} meta={[t.project, t.assignee && showAssignee ? t.assignee : null, t.completedAt && `Tamamlandı: ${fmt.dateOnlyShort(t.completedAt)}`]} priority={t.priority as PriorityKey} />
             ))}
           </Section>
         )}
         {showOpen && (
           <Section title={`Açık görevler (${d.openTasks.length})`} empty="Açık görev yok.">
             {d.openTasks.map((t) => (
-              <TaskLine key={t.id} id={t.id} title={t.title} danger={t.overdue} meta={[t.project, t.assignee && d.project ? t.assignee : null, t.dueDate && `${t.overdue ? "Gecikti" : "Teslim"}: ${fmt.dateOnlyShort(t.dueDate)}`]} priority={t.priority as PriorityKey} />
+              <TaskLine key={t.id} id={t.id} title={t.title} danger={t.overdue} meta={[t.project, t.assignee && showAssignee ? t.assignee : null, t.dueDate && `${t.overdue ? "Gecikti" : "Teslim"}: ${fmt.dateOnlyShort(t.dueDate)}`]} priority={t.priority as PriorityKey} />
             ))}
           </Section>
         )}
-        {type !== "PENDING_TASKS" && (
+        {type !== "PENDING_TASKS" && !workLogDetail && (
+          <Card className="gap-1 px-4 py-3">
+            <p className="text-sm font-semibold">İş kayıtları: {d.totals.workLogs}</p>
+            <p className="text-xs text-muted-foreground">
+              Başkalarının iş kayıtları bu raporda yalnızca adet olarak sayılır; başlık ve içerikleri sahibine özeldir. Dağılım yukarıdaki grafik ve tablolarda.
+            </p>
+          </Card>
+        )}
+        {type !== "PENDING_TASKS" && workLogDetail && (
           <Section title={`İş kayıtlarım (${d.workLogs.length})`} empty="Bu dönemde iş kaydınız yok.">
             {d.workLogs.map((l) => (
               <li key={l.id} className="px-4 py-3">

@@ -1,6 +1,6 @@
 # Uygulama Durumu
 
-Son güncelleme: 16 Aralık 2026 (Aşama 4) · Geçici ürün adı: **Project AI Assistant**
+Son güncelleme: 16 Aralık 2026 (Aşama 5) · Geçici ürün adı: **Project AI Assistant**
 
 | Aşama | Kapsam | Durum |
 | --- | --- | --- |
@@ -8,9 +8,73 @@ Son güncelleme: 16 Aralık 2026 (Aşama 4) · Geçici ürün adı: **Project AI
 | 2 | Profesyonel arayüz (sidebar, dashboard, ayarlar) | ✅ Tamamlandı |
 | 3 | İş yönetimi (iş kayıtları, görevler, projeler, toplantılar, notlar) | ✅ Tamamlandı |
 | 4 | Yapay zekâ (OpenAI + Gemini, analiz, asistan, raporlama) | ✅ Tamamlandı (sağlayıcılar canlı test edilmedi) |
-| 5 | Şirket yönetimi (admin paneli) | ⏳ Sıradaki |
-| 6 | AI maliyet yönetimi | ⬜ |
+| 5 | Şirket yönetimi (admin paneli, ekipler, roller, şirket raporları) | ✅ Tamamlandı |
+| 6 | AI maliyet yönetimi | ⏳ Sıradaki |
 | 7 | Son dokunuşlar (PDF, bildirimler, testler, production) | ⬜ |
+
+---
+
+## Aşama 5 — Şirket yönetimi ✅
+
+### Tamamlananlar
+
+**Şirket bölümü** — `/sirket` (rol filtreli alt menü)
+- **Genel bakış** (yalnızca admin): aktif/devre dışı çalışan, bekleyen davet, ekip, proje, açık/geciken/atanmamış görev; son 14 gün etkinlik grafiği; rol ve proje dağılımı; bu ayın AI istek sayısı ve tahmini maliyeti ("gerçek fatura değildir" notuyla); son yönetim işlemleri
+- **Çalışanlar**: ad/e-posta araması, rol ve durum filtresi (URL'de: `?ara&rol&durum`), unvan, ekip rozetleri (lider tacı). Admin unvan düzenler, rol değiştirir, hesabı devre dışı bırakır; kendi rolünü/durumunu değiştiremez
+- **Ekipler**: admin ekip oluşturur/düzenler/siler, çalışan ekler/çıkarır, lider atar. Ekip yöneticisi yalnızca lideri olduğu ekipleri salt okunur görür. Her üye için açık, geciken ve son 7 günde tamamlanan görev sayısı
+- **Roller ve izinler**: rol kartları, Türkçe izin matrisi, gizlilik kuralları
+- **Denetim kaydı** (yalnızca admin): kategori filtresi (şirket, çalışanlar, davetler, ekipler), sayfalama, Türkçe açıklama, IP
+- **Şirket ayarları** (yalnızca admin): ad, açıklama, logo (PNG/JPEG/WebP, kırpılmadan 128 px kareye sığdırılır, en fazla 100 KB). Logo şirket değiştiricide görünür
+
+**Kurallar**
+- Ekip lideri yalnızca Ekip Yöneticisi veya Admin olabilir; bir kişi Çalışan rolüne düşürülünce liderliği kalkar
+- Devre dışı çalışan ekibe eklenemez; aynı ad iki kez kullanılamaz (Türkçe büyük/küçük harf duyarsız)
+- Ekip silinince kalıcı olarak silinir; projeleri silinmez, yalnızca ekip bağlantısı kalkar (denetim kaydında kaç projenin etkilendiği yazar)
+- Tüm yönetim işlemleri denetim kaydına yazılır (önceki/sonraki değerlerle)
+
+**Yeni rapor türleri** — `/raporlar`
+- **Çalışan raporu**: admin herkes için, ekip yöneticisi yalnızca kendi ekip üyeleri için
+- **Ekip raporu**: admin tüm ekipler, ekip yöneticisi yalnızca lideri olduğu ekipler
+- **Şirket genel raporu**: yalnızca admin
+- Gizlilik: bu raporlarda başkalarının iş kayıtları **yalnızca adet** olarak sayılır (başlık/içerik yok); özel notlar hiçbir raporda yer almaz. AI yorumuna da yalnızca sayılar gider ve "kişilik/performans yargısı uydurma" kuralı eklendi
+- Çalışan bazlı tablo (tamamlanan, açık, iş kaydı sayısı); görev ve toplantılar yine görünürlük kurallarıyla sınırlı
+
+**Diğer**
+- Proje formunda ekip seçimi; proje detayında ekip adı
+- Menüde Şirket Yönetimi etkinleştirildi, "Ekipler" eklendi
+
+**Bulunan ve düzeltilen hatalar**
+- **Türkçe arama:** yerel PostgreSQL `C` yerel ayarında `ILIKE` Türkçe harfleri (ç/Ç, ü/Ü, i/İ…) eşleştirmiyordu; "çelik" araması "Çelik"i bulmuyordu ve "ürün ekibi" adı mevcut "Ürün Ekibi" ile çakışma olarak algılanmıyordu. Aşama 3–4'teki 5 arama noktasını da etkiliyordu (çalışanlar, notlar, görevler, iş kayıtları, AI bağlamı). `lib/search.ts` ile Türkçe büyük/küçük harf varyantları aranacak şekilde düzeltildi; testlerle korunuyor
+- **Hydration uyarısı (Aşama 2–4 kodu):** "3 dakika önce" gibi göreli zamanlar sunucuda ve tarayıcıda farklı dakikaya denk gelince React hata veriyordu (tarayıcı konsolunda AI asistanı sohbet listesinde görüldü). Ortak `RelativeTime` bileşeni eklendi (6 yerde kullanılıyor): hydration farkını bastırır, tarayıcı saatiyle yeniden çizer, dakikada bir güncellenir; tarih biçimi Europe/Istanbul'a sabitlendi
+- **Mobil düzen:** şirket genel bakış sayfası 375 px genişlikte yatay taşıyordu (ızgara sütunu kısaltılmış metnin tam genişliğine uzuyordu); ekip kartında açıklama dar sütuna sıkışıyordu. İkisi de düzeltildi
+- Silme onay penceresinde başarısız işlem işlenmemiş promise hatası bırakıyordu; yakalandı
+
+### Doğrulama
+
+| Kontrol | Sonuç |
+| --- | --- |
+| `npm run typecheck` | ✅ Hatasız |
+| `npm run lint` | ✅ Hatasız |
+| `npm run build` | ✅ Başarılı |
+| `npm test` | ✅ 137/137 test geçti (14 dosya) |
+| Tarayıcı — Admin (selin) | ✅ Genel bakış, ekip oluşturma (Türkçe yinelenen ad reddi), çalışan ekleme (Çalışan rolünde liderlik kutusu kapalı), ekip silme, denetim kaydında üç işlem, logo yükleme/kaldırma ve değiştiricide görünme, boş şirket adı reddi, rol filtresi, unvan düzenleme, kendi rolünü değiştirme reddi (403), şirket raporu (çalışan bazlı sayılar toplamla tutarlı, iş kaydı içeriği yok) |
+| Tarayıcı — Ekip Yöneticisi (mert) | ✅ Alt menüde Genel bakış/Denetim/Ayarlar yok; Ekipler'de yalnızca Ürün Ekibi, düzenleme düğmesi yok; ekip raporu ve Burak için çalışan raporu oluşturuldu; admin için çalışan raporu 404, şirket raporu 403 |
+| Tarayıcı — Çalışan (burak) | ✅ Menüde yalnızca Çalışanlar; `/sirket` ana sayfaya yönlendiriyor; Türkçe arama ("çelik" → Zeynep Çelik); rapor türlerinde yalnızca 6 kişisel tür; ekip oluşturma, denetim kaydı ve şirket güncelleme API'leri 403 |
+| Mobil (375 px) | ✅ Şirket sayfalarında ve şirket raporunda yatay taşma yok (düzeltmelerden sonra) |
+| AI yapılandırılmamış uyarısı | ✅ Admin'e .env talimatı, ekip yöneticisine "yöneticinizle iletişime geçin" |
+| Gerçek OpenAI / Gemini | ⚠️ Hâlâ test edilmedi (API anahtarı yok) |
+
+Yeni testler:
+- `tests/integration/admin.test.ts` (16 senaryo): ekip yetkileri ve kuralları, şirket ayarları ve unvan, denetim kaydı, genel bakış, çalışan/ekip/şirket raporu yetkileri ve gizlilik (iş kaydı içeriği ve özel notlar sızmaz), kişisel raporun değişmediği, Türkçe arama
+- `tests/unit/validation.test.ts`: Türkçe harf varyantları ve Aşama 5 şemaları
+
+### Bilinen sınırlamalar
+
+- Ekip silme kalıcıdır (geri alma yok); onay penceresi bunu açıkça yazar.
+- Logo veritabanında data URL olarak saklanır (100 KB sınırı); dosya depolama servisi yok.
+- Denetim kaydında oturum açma/kapama işlemleri yer almaz (şirkete bağlı değiller).
+- Türkçe arama varyantlarla yapılır; karışık harfli aramalarda (ör. "çElİk") tüm biçimler yakalanmayabilir. Production'da `tr-TR` collation'lı veritabanı önerilir.
+- Tarayıcı denemesinde oluşturulan birkaç rapor (ekip, çalışan, şirket) yerel demo veritabanında duruyor; `npm run db:seed` ile sıfırlanabilir.
 
 ---
 
@@ -71,7 +135,7 @@ Yeni test dosyaları:
 - Sağlayıcılar canlı test edilmedi; demo sağlayıcı gerçek dil anlama yapmaz (basit kurallar).
 - Asistan bağlam seçimi anahtar kelime ve kurallara dayanır (vektör arama yok); çok genel sorularda ilgili kayıt kaçabilir.
 - Cevaplar akış (streaming) olmadan tek seferde gelir.
-- Bütçe uyarı bildirimi ve kullanım/maliyet ekranları Aşama 6'da; çalışan ve şirket raporları Aşama 5'te; PDF dışa aktarma Aşama 7'de.
+- Bütçe uyarı bildirimi ve kullanım/maliyet ekranları Aşama 6'da; PDF dışa aktarma Aşama 7'de. (Çalışan, ekip ve şirket raporları Aşama 5'te eklendi.)
 
 ---
 
@@ -271,11 +335,11 @@ Test dosyaları:
 
 ---
 
-## Sıradaki: Aşama 5 — Şirket yönetimi
+## Sıradaki: Aşama 6 — AI maliyet yönetimi
 
-- Admin paneli: şirket ayarları, ekip yönetimi (ekip oluşturma, lider atama)
-- Çalışan yönetimi ve rol/yetki ekranları (mevcut çalışanlar sayfasının genişletilmesi)
-- Çalışan ve şirket geneli raporlar (yetkiye göre, özel veriler hariç)
+- Kullanıcı ve şirket bazında token/istek kullanım ekranları
+- Kullanım limitleri ve aylık bütçenin admin tarafından yönetimi; bütçe uyarı bildirimleri
+- Tahmini maliyet raporları; hata ve yeniden deneme kayıtlarının görünürlüğü
 
 ## Dış bağlantılar / API anahtarları
 

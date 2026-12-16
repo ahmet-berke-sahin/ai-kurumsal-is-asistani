@@ -103,6 +103,8 @@ AI özellikleri (iş kaydı analizi, asistan, rapor yorumu, toplantı özeti, g�
 | `burak@nova.test` | EMPLOYEE | Yazılım Geliştirici |
 | `zeynep@nova.test` | EMPLOYEE | UI/UX Tasarımcısı |
 
+Mert, Burak ve Zeynep'in bulunduğu **Ürün Ekibi**'nin lideridir. Rolleri denemek için: Selin ile `/sirket` (admin paneli, ekipler, denetim kaydı, şirket ayarları, şirket raporu), Mert ile ekip ve çalışan raporu, Burak ile yalnızca kişisel kapsam.
+
 Seed ayrıca örnek veriler oluşturur: 4 proje, 23 görev, 15 iş kaydı, 6 toplantı, notlar ve bildirimler. Tarihler seed'in çalıştığı güne göre hesaplanır; dashboard her zaman güncel görünür. Seed'i tekrar çalıştırmak yalnızca demo şirketini silip yeniden oluşturur.
 
 Demo şirketi veritabanında `isDemo = true` ile işaretlenir. Seed betiği production ortamında çalışmayı reddeder.
