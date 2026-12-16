@@ -1,6 +1,6 @@
 # Uygulama Durumu
 
-Son güncelleme: 16 Aralık 2026 (Aşama 5) · Geçici ürün adı: **Project AI Assistant**
+Son güncelleme: 17 Aralık 2026 (Aşama 6) · Geçici ürün adı: **Project AI Assistant**
 
 | Aşama | Kapsam | Durum |
 | --- | --- | --- |
@@ -9,8 +9,76 @@ Son güncelleme: 16 Aralık 2026 (Aşama 5) · Geçici ürün adı: **Project AI
 | 3 | İş yönetimi (iş kayıtları, görevler, projeler, toplantılar, notlar) | ✅ Tamamlandı |
 | 4 | Yapay zekâ (OpenAI + Gemini, analiz, asistan, raporlama) | ✅ Tamamlandı (Gemini canlı test edildi; OpenAI edilmedi) |
 | 5 | Şirket yönetimi (admin paneli, ekipler, roller, şirket raporları) | ✅ Tamamlandı |
-| 6 | AI maliyet yönetimi | ⏳ Sıradaki |
-| 7 | Son dokunuşlar (PDF, bildirimler, testler, production) | ⬜ |
+| 6 | AI maliyet yönetimi (kullanım, bütçe, fiyatlar, uyarılar) | ✅ Tamamlandı |
+| 7 | Son dokunuşlar (PDF, bildirimler, testler, production) | ⏳ Sıradaki |
+
+---
+
+## Aşama 6 — AI maliyet yönetimi ✅
+
+### Tamamlananlar
+
+**Şirket → Yapay zekâ** — `/sirket/yapay-zeka` (yalnızca admin; `ai:usage-read`)
+- Ay seçimi (son 6 ay, URL'de `?ay=YYYY-MM`)
+- Göstergeler: sağlayıcı isteği, tahmini maliyet, token (girdi/çıktı), önbellekten dönen, hata (oran + yeniden denenen), engellenen
+- Bütçe çubuğu (eşikte sarı, dolunca kırmızı), ortalama yanıt süresi, günlük istek + maliyet grafiği
+- Özelliğe, modele ve çalışana göre tablolar (yalnızca sayılar; soru/cevap içeriği hiç kaydedilmez)
+- Hatalar ve engellemeler: Türkçe hata türleri ve açıklamaları (kota, anahtar, yoğunluk, zaman aşımı, limit…), son 10 kayıt, deneme sayısı
+- Uyarılar: "AI kapalı", "Aylık bütçe doldu", "Fiyatı tanımlı olmayan kullanım var" (bu istekler bütçeye sayılmadığı açıkça yazar)
+- **Model fiyatları:** kullanılan modeller, geçerli fiyat ve kaynağı (şirket fiyatı / sistem varsayılanı), şirket fiyat geçmişi. Admin fiyat ekler/günceller
+- **Bütçe ve limitler formu:** AI açık/kapalı, aylık bütçe (USD), uyarı eşiği (%), kişi başı günlük istek ve token limiti
+- Şirket genel bakışındaki AI kartından bağlantı; şirket alt menüsünde "Yapay zekâ"
+
+**Ayarlar → Yapay zekâ kullanımım** — `/ayarlar/yapay-zeka` (herkes)
+- Bugünkü istek/token kullanımı ve limitleri (ilerleme çubuklarıyla), bu ayki kullanım özelliklere göre
+
+**Maliyet hesabı**
+- Şirkete özel model fiyatı (`AIModelPrice.companyId`). Bir isteğin tarihi için önce o tarihte geçerli şirket fiyatı, yoksa sistem varsayılanı kullanılır
+- Fiyat girilince geçerlilik tarihinden (bir sonraki şirket fiyatına kadar) itibaren kayıtların tahmini maliyeti **yeniden hesaplanır**; önbellek, engellenen kayıtlar ve başka şirketler etkilenmez. Gelecek tarih reddedilir
+- Demo sağlayıcının maliyeti 0 olarak kaydedilir (fiyatsız sayılmaz)
+- Fiyat uydurulmadı: `gemini-3.5-flash` için sistem varsayılanı yok; yönetici sağlayıcının fiyat sayfasındaki değeri girer
+
+**Bütçe uyarıları** (uygulama içi bildirim, aktif adminlere; "AI bütçesi" bildirim tercihine uyar)
+- Eşik aşılınca "Yapay zekâ bütçesi: %X kullanıldı", bütçe dolunca "Yapay zekâ aylık bütçesi doldu"; her biri ayda bir kez (veritabanında koşullu güncellemeyle, aynı anda iki istek gelse de tek bildirim)
+- Doğrudan bütçe aşılırsa yalnızca "doldu" uyarısı gider. Bütçe veya eşik değişirse bu ayın uyarıları yeni değerlere göre tekrar değerlendirilir
+- Kontrol, maliyetli her istekten sonra, bütçe engelinde, fiyat girildiğinde ve bütçe değiştiğinde yapılır
+
+**Hata/yeniden deneme kaydı:** `AIUsageLog.attempts` — geçici hatalarda (429, 5xx, zaman aşımı) en fazla 3 deneme; kota/anahtar/geçersiz istek hataları tekrar denenmez.
+
+**Denetim kaydı:** yeni "Yapay zekâ" kategorisi — bütçe/limit değişiklikleri (önceki → sonraki) ve fiyat tanımlama (kaç kaydın yeniden hesaplandığıyla).
+
+**API:** `GET /api/ai/usage?ay=`, `GET /api/ai/usage/me`, `PATCH /api/ai/budget`, `GET/POST /api/ai/prices` (ayrıntı: ARCHITECTURE.md).
+
+**Bulunan ve düzeltilen hatalar (tarayıcı denemesinde)**
+- Demo sağlayıcının istekleri "fiyatı tanımlı olmayan kullanım" uyarısına giriyordu → demo maliyeti 0 kaydediliyor ve rapordan hariç tutuluyor
+- Türkçe ek hatası: "%82'i kullanıldı" (doğrusu %82'si; ek sayıya göre değişir) → ek gerektirmeyen "bütçesi: %82 kullanıldı" biçimi
+- Ondalıklar noktalıydı (%0.0, $0.5, 6.3 sn, grafik ekseni, denetim açıklaması) → Türkçe biçim (virgül)
+- Dar ekranda ay seçimi ve gösterge açıklamaları sıkışıyor/kesiliyordu → düzen düzeltildi
+
+### Doğrulama
+
+| Kontrol | Sonuç |
+| --- | --- |
+| `npm run typecheck` | ✅ Hatasız |
+| `npm run lint` | ✅ Hatasız |
+| `npm run build` | ✅ Başarılı |
+| `npm test` | ✅ 168/168 test geçti (16 dosya) |
+| Tarayıcı — Admin (selin) | ✅ Kullanım sayfası; boş fiyat formu reddi; Türkçe virgüllü fiyat (0,50) kaydı → bu ayın 6 Gemini kaydı yeniden hesaplandı, uyarı kalktı, maliyet elle hesapla aynı (0,00717 USD); 1.000 USD üstü fiyat reddi (422); 1 USD altı bütçe reddi; bütçe kaydı; eşik bildirimi (%91) ve "bütçe doldu" bildirimi tek sefer; bütçe dolunca istek 429 ile engellendi ve sayfada kırmızı uyarı; bildirime tıklayınca kullanım sayfası; denetim kaydında "Yapay zekâ" kategorisi |
+| Tarayıcı — Ekip Yöneticisi (mert) | ✅ Sayfa ana sayfaya yönlendiriyor, menüde yok; 4 yönetim API'si 403; kişisel kullanım sayfası çalışıyor |
+| Tarayıcı — Çalışan (burak) | ✅ Aynı şekilde erişim yok (403 / yönlendirme); kişisel sayfa kendi 11 isteğini gösteriyor |
+| Mobil (375 px) | ✅ Yatay taşma yok; tablolar kendi içinde kayıyor |
+| Gerçek Gemini | ✅ Yeni fiyatla otomatik maliyet: 304 + 130 token → 0,000542 USD (elle hesapla aynı), 1 deneme. Not: bu istek Google tarafında 32 sn sürdü (önceki gün 1,6 sn) |
+
+Tarayıcı denemesindeki geçici değerler geri alındı (fiyat 0,50 / 3,00, bütçe 50 USD) ve deneme bildirimleri silindi. **0,50 / 3,00 USD deneme fiyatıdır, Gemini'nin gerçek fiyatı olarak doğrulanmadı**; denetim kaydında deneme işlemleri duruyor (kayıtlar değiştirilemez).
+
+Yeni testler: `tests/unit/validation.test.ts` (bütçe, fiyat ve ay şemaları) ve `tests/integration/ai-cost.test.ts` (21 senaryo): deneme sayısı, şirket/sistem fiyatı önceliği, yeniden hesaplama aralığı, gelecek tarih, yetkiler, bütçe uyarılarının ayda bir gitmesi ve bildirim tercihi, bütçe/limit ayarları ve denetim kaydı, kullanım raporu toplamları ve kişisel kullanım.
+
+### Bilinen sınırlamalar
+
+- Maliyetler tahmindir; sağlayıcının gerçek faturasıyla otomatik karşılaştırma yok.
+- Bildirimler yalnızca uygulama içi (e-posta gönderimi yok).
+- Kullanım grafiği ve tablolar tek ay gösterir; dışa aktarma (CSV/PDF) Aşama 7'de değerlendirilecek.
+- Fiyat silme yok; yanlış fiyat aynı gün için yeniden girilerek düzeltilir.
 
 ---
 
@@ -37,7 +105,7 @@ Kullanıcı kendi Gemini anahtarını `.env` dosyasına ekledi (anahtar sohbette
 Yeni testler: `tests/unit/gemini-provider.test.ts` (istek biçimi, anahtarın URL'de olmaması, düşünme tokenlerinin sayılması, 503 sınıflandırması), kaynak referansı birim testleri, asistan entegrasyon testi (gruplu referans + Türkçe durumlar).
 
 **Bilinen durumlar**
-- `gemini-3.5-flash` için `ai_model_prices` tablosunda fiyat yok; bu yüzden tahmini maliyet **gösterilmiyor (null)**. Fiyat uydurulmadı; güncel fiyatların girilmesi Aşama 6 (maliyet yönetimi) kapsamında.
+- `gemini-3.5-flash` için sistem varsayılan fiyatı yok; fiyat uydurulmadı. Aşama 6'dan itibaren yönetici fiyatı `/sirket/yapay-zeka` ekranından girer ve geçmiş kayıtlar yeniden hesaplanır.
 - Google tarafında yoğunluk olduğunda (503) bazı modeller yanıt vermiyor veya çok yavaşlıyor; uygulama yeniden dener ve sonunda anlaşılır bir hata gösterir.
 - OpenAI canlı test edilmedi; `gpt-4o-mini` modelinin hâlâ sunulduğu doğrulanmadı.
 
@@ -364,11 +432,10 @@ Test dosyaları:
 
 ---
 
-## Sıradaki: Aşama 6 — AI maliyet yönetimi
+## Sıradaki: Aşama 7 — Son dokunuşlar
 
-- Kullanıcı ve şirket bazında token/istek kullanım ekranları
-- Kullanım limitleri ve aylık bütçenin admin tarafından yönetimi; bütçe uyarı bildirimleri
-- Tahmini maliyet raporları; hata ve yeniden deneme kayıtlarının görünürlüğü
+- PDF dışa aktarma, zamanlanmış hatırlatma bildirimleri, gelişmiş filtreler
+- Performans, responsive kontroller, testlerin genişletilmesi, production build ve yayına alma notları
 
 ## Dış bağlantılar / API anahtarları
 

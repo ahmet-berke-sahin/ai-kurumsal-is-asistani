@@ -114,6 +114,12 @@ async function Overview() {
                 </span>
               </div>
               <p className="mt-1 text-xs text-muted-foreground">Tahmin, tanımlı model fiyatlarından hesaplanır; gerçek fatura değildir.</p>
+              <Button asChild variant="outline" size="sm" className="mt-2 w-fit">
+                <Link href="/sirket/yapay-zeka">
+                  Kullanım ve bütçe
+                  <ArrowRight />
+                </Link>
+              </Button>
             </CardContent>
           </Card>
         </div>

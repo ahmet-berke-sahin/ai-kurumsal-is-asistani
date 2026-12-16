@@ -9,6 +9,7 @@ export const AUDIT_CATEGORIES = {
   member: "Çalışanlar",
   invitation: "Davetler",
   team: "Ekipler",
+  ai: "Yapay zekâ",
 } as const;
 export type AuditCategory = keyof typeof AUDIT_CATEGORIES;
 
@@ -31,6 +32,8 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   "team.member-remove": "Ekipten çalışan çıkarıldı",
   "team.lead-set": "Ekip lideri atandı",
   "team.lead-unset": "Ekip liderliği kaldırıldı",
+  "ai.budget-update": "AI bütçe ve limitleri güncellendi",
+  "ai.price-set": "AI model fiyatı tanımlandı",
 };
 
 export function auditActionLabel(action: string) {

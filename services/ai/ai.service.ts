@@ -5,12 +5,13 @@ import { prisma } from "@/lib/db/prisma";
 import { AppError, Errors } from "@/lib/errors";
 import { Prisma, type AIOperation } from "@/lib/generated/prisma/client";
 import { can } from "@/lib/permissions/roles";
-import { dayKey, startOfDay, zonedToUtc } from "@/lib/utils/dates";
+import { startOfDay } from "@/lib/utils/dates";
 import type { Actor } from "@/services/company.service";
+import { checkBudgetAlerts, COUNTED, estimateCost, monthCostUsd } from "./budget";
 import { parseModelJson } from "./payload";
 import { getProvider } from "./provider";
 import { withRetry, type RetryOptions } from "./retry";
-import { ProviderError, type ChatMessage, type Usage } from "./types";
+import { ProviderError, type ChatMessage } from "./types";
 
 /**
  * Merkezi AI servisi. Tüm AI özellikleri (iş analizi, asistan, raporlar…) buradan geçer:
@@ -47,35 +48,16 @@ export function setRetryOptionsForTests(opts: RetryOptions) {
 
 export const hashKey = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 
-function monthStart(now: Date) {
-  return zonedToUtc(`${dayKey(now).slice(0, 7)}-01T00:00`);
-}
-
-/** Model fiyatı tablodan okunur (kodda sabit fiyat yok). Fiyat tanımlı değilse maliyet null kalır. */
-export async function estimateCost(provider: string, model: string, usage: Usage, at = new Date()) {
-  const price = await prisma.aIModelPrice.findFirst({
-    where: { provider, model, effectiveFrom: { lte: at } },
-    orderBy: { effectiveFrom: "desc" },
-  });
-  if (!price) return null;
-  const cost = (usage.promptTokens * Number(price.inputPricePer1MUsd) + usage.completionTokens * Number(price.outputPricePer1MUsd)) / 1_000_000;
-  return new Prisma.Decimal(cost.toFixed(6));
-}
-
 /** Kullanıcının bugünkü ve şirketin bu ayki kullanımı (limit kontrolü ve arayüz için). */
 export async function usageSnapshot(actor: Actor, now = new Date()) {
   const budget = await prisma.aIUsageBudget.findUnique({ where: { companyId: actor.companyId } });
-  const counted = { status: { in: ["SUCCESS", "ERROR"] as ("SUCCESS" | "ERROR")[] }, cached: false };
-  const [today, month] = await Promise.all([
+  const [today, monthCost] = await Promise.all([
     prisma.aIUsageLog.aggregate({
-      where: { companyId: actor.companyId, userId: actor.userId, createdAt: { gte: startOfDay(now) }, ...counted },
+      where: { companyId: actor.companyId, userId: actor.userId, createdAt: { gte: startOfDay(now) }, ...COUNTED },
       _count: { _all: true },
       _sum: { totalTokens: true },
     }),
-    prisma.aIUsageLog.aggregate({
-      where: { companyId: actor.companyId, createdAt: { gte: monthStart(now) }, ...counted },
-      _sum: { estimatedCostUsd: true },
-    }),
+    monthCostUsd(actor.companyId, now),
   ]);
   return {
     aiEnabled: budget?.aiEnabled ?? true,
@@ -83,7 +65,7 @@ export async function usageSnapshot(actor: Actor, now = new Date()) {
     todayTokens: today._sum.totalTokens ?? 0,
     perUserDailyRequests: budget?.perUserDailyRequests ?? 100,
     perUserDailyTokens: budget?.perUserDailyTokens ?? 200_000,
-    monthCostUsd: Number(month._sum.estimatedCostUsd ?? 0),
+    monthCostUsd: monthCost,
     monthlyBudgetUsd: Number(budget?.monthlyBudgetUsd ?? 50),
   };
 }
@@ -129,6 +111,7 @@ export async function runAI<T>(actor: Actor, opts: RunOptions<T>): Promise<RunRe
     await block("user_daily_limit", new AppError("AI_LIMIT_EXCEEDED", "Günlük yapay zekâ kullanım limitinize ulaştınız. Yarın tekrar deneyebilirsiniz."));
   }
   if (usage.monthCostUsd >= usage.monthlyBudgetUsd) {
+    await checkBudgetAlerts(actor.companyId, now);
     await block("monthly_budget", new AppError("AI_LIMIT_EXCEEDED", "Şirketin aylık yapay zekâ bütçesi doldu. Yöneticinizle iletişime geçin."));
   }
 
@@ -149,35 +132,40 @@ export async function runAI<T>(actor: Actor, opts: RunOptions<T>): Promise<RunRe
 
   // 4) Sağlayıcı çağrısı
   const started = Date.now();
+  let attempts = 0;
   let result;
   try {
     ({ value: result } = await withRetry(
-      () =>
-        provider.generate({
+      () => {
+        attempts++;
+        return provider.generate({
           operation: opts.operation,
           system: opts.system,
           messages: opts.messages,
           json: Boolean(opts.schema),
           maxTokens: opts.maxTokens ?? 1200,
           temperature: opts.temperature ?? 0.2,
-        }),
+        });
+      },
       retryOptions,
     ));
   } catch (err) {
     const kind = err instanceof ProviderError ? err.kind : "unknown";
-    await logUsage({ ...base, status: "ERROR", errorCode: kind, latencyMs: Date.now() - started });
+    await logUsage({ ...base, status: "ERROR", errorCode: kind, latencyMs: Date.now() - started, attempts });
     if (!(err instanceof ProviderError)) console.error("[ai] beklenmeyen hata", opts.operation);
     throw new AppError("AI_UNAVAILABLE", providerMessage(kind));
   }
 
   const latencyMs = Date.now() - started;
-  const cost = await estimateCost(provider.name, provider.model, result.usage, now);
+  // Demo sağlayıcı gerçek bir servise gitmez: maliyeti gerçekten sıfırdır (fiyatsız sayılmaz).
+  const cost = provider.demo ? 0 : await estimateCost(actor.companyId, provider.name, provider.model, result.usage, now);
   const metrics = {
     promptTokens: result.usage.promptTokens,
     completionTokens: result.usage.completionTokens,
     totalTokens: result.usage.totalTokens,
     estimatedCostUsd: cost,
     latencyMs,
+    attempts,
   };
 
   // 5) Doğrulama — geçersiz çıktı kaydedilmez (harcanan token yine de kayda geçer)
@@ -192,6 +180,7 @@ export async function runAI<T>(actor: Actor, opts: RunOptions<T>): Promise<RunRe
     const parsed = json === undefined ? null : opts.schema.safeParse(json);
     if (!parsed?.success) {
       await logUsage({ ...base, ...metrics, status: "ERROR", errorCode: "invalid_output" });
+      if (cost && Number(cost) > 0) await checkBudgetAlerts(actor.companyId, now).catch(() => console.error("[ai] bütçe uyarısı gönderilemedi"));
       throw new AppError("AI_INVALID_OUTPUT", "Yapay zekâ geçerli bir yanıt üretemedi. Lütfen tekrar deneyin.");
     }
     data = parsed.data;
@@ -199,8 +188,11 @@ export async function runAI<T>(actor: Actor, opts: RunOptions<T>): Promise<RunRe
     data = result.text.trim() as T;
   }
 
-  // 6) Kayıt + önbellek
+  // 6) Kayıt + önbellek (+ bütçe uyarısı; uyarı hatası AI sonucunu bozmaz)
   const usageLogId = await logUsage({ ...base, ...metrics, status: "SUCCESS" });
+  if (cost && Number(cost) > 0) {
+    await checkBudgetAlerts(actor.companyId, now).catch(() => console.error("[ai] bütçe uyarısı gönderilemedi"));
+  }
   if (inputHash) {
     const expiresAt = new Date(now.getTime() + (opts.cacheTtlHours ?? 24 * 7) * 3_600_000);
     const output = data as Prisma.InputJsonValue;

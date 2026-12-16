@@ -93,7 +93,8 @@ Yalnızca `AI_PROVIDER` ile seçilen sağlayıcının anahtarı gerekir.
 - Anahtar yoksa AI özellikleri "yapılandırılmadı" uyarısıyla devre dışı kalır; uygulamanın geri kalanı normal çalışır.
 - `AI_PROVIDER="mock"` yalnızca yerel geliştirme için **demo sağlayıcıyı** açar. Gerçek bir yapay zekâ değildir: basit kurallarla, "Demo yanıt" etiketli cevaplar üretir. Production'da seçilemez.
 - Ortam değişkenini değiştirdikten sonra dev sunucusunu yeniden başlatın.
-- Model fiyatları `ai_model_prices` tablosundadır (seed örnek değerler ekler). Gösterilen maliyetler bu fiyatlarla hesaplanan **tahminlerdir**, gerçek fatura değildir.
+- Model fiyatları `ai_model_prices` tablosundadır (seed yalnızca `gpt-4o-mini` ve `gemini-2.0-flash` için örnek değerler ekler). Gösterilen maliyetler bu fiyatlarla hesaplanan **tahminlerdir**, gerçek fatura değildir.
+- **Maliyet yönetimi:** Admin, *Şirket → Yapay zekâ* (`/sirket/yapay-zeka`) ekranında kullanımı, tahmini maliyeti ve hataları görür; aylık bütçeyi, uyarı eşiğini ve kişi başı günlük limitleri belirler. Kullanılan modelin fiyatı tanımlı değilse ekran uyarır: sağlayıcının güncel fiyat sayfasındaki **1 milyon token başına USD** değerini *Fiyat gir* ile girin; geçmiş kayıtların maliyeti yeniden hesaplanır. `gemini-3.5-flash` için hazır fiyat yoktur (fiyat uydurulmadı). Her çalışan kendi kullanımını *Ayarlar → Yapay zekâ kullanımım* sayfasında görür.
 
 > **Durum:** **Gemini** (`gemini-3.5-flash`) 16 Aralık 2026'da gerçek anahtarla **canlı test edildi**: iş kaydı analizi, asistan, rapor yorumu, toplantı özeti ve günlük değerlendirme çalışıyor. **OpenAI adaptörü canlı test edilmedi** (anahtar yok); varsayılan `gpt-4o-mini` modelinin hâlâ sunulduğu da doğrulanmadı. Otomatik testler gerçek sağlayıcıya hiç istek atmaz (test ortamında anahtarlar yok sayılır).
 

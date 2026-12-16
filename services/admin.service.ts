@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db/prisma";
 import { AUDIT_CATEGORIES, auditActionLabel, type AuditCategory } from "@/lib/audit-labels";
 import { Errors } from "@/lib/errors";
+import { fmt } from "@/lib/format";
 import type { Prisma } from "@/lib/generated/prisma/client";
 import { can, ROLE_LABELS, type Permission, type Role } from "@/lib/permissions/roles";
 import { addDays, dayKey, startOfDay, zonedToUtc } from "@/lib/utils/dates";
@@ -159,6 +160,37 @@ function describe(action: string, meta: AuditMeta | null, memberName: string | n
     case "company.update": {
       const fields = Object.keys(m.to ?? {}).map((k) => (k === "name" ? "ad" : k === "description" ? "açıklama" : k));
       return fields.length ? `Değişen: ${fields.join(", ")}` : null;
+    }
+    case "ai.budget-update": {
+      const labels: Record<string, string> = {
+        aiEnabled: "AI kullanımı",
+        monthlyBudgetUsd: "aylık bütçe",
+        perUserDailyRequests: "günlük istek limiti",
+        perUserDailyTokens: "günlük token limiti",
+        alertThresholdPercent: "uyarı eşiği",
+      };
+      const show = (k: string, v: unknown) =>
+        k === "aiEnabled"
+          ? v
+            ? "açık"
+            : "kapalı"
+          : k === "monthlyBudgetUsd"
+            ? fmt.usd(Number(v))
+            : k === "alertThresholdPercent"
+              ? `%${v}`
+              : fmt.int(Number(v));
+      const parts = Object.entries(m.to ?? {}).map(([k, v]) => `${labels[k] ?? k}: ${show(k, m.from?.[k])} → ${show(k, v)}`);
+      return parts.join(" · ") || null;
+    }
+    case "ai.price-set": {
+      const from = str(m.effectiveFrom);
+      const head = [
+        str(m.model),
+        `1M token: girdi ${fmt.usdPrice(Number(m.input))} / çıktı ${fmt.usdPrice(Number(m.output))}`,
+        from ? `${fmt.dateOnlyShort(`${from}T00:00:00Z`)} itibarıyla` : null,
+      ];
+      const tail = typeof m.recalculated === "number" && m.recalculated > 0 ? `${fmt.int(m.recalculated)} kaydın tahmini maliyeti yeniden hesaplandı` : null;
+      return [...head, tail].filter(Boolean).join(" · ");
     }
     default:
       if (action.startsWith("team.")) {

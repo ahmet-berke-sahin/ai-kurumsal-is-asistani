@@ -128,6 +128,10 @@ MANAGER rolünün kapsamı `Team` / `TeamMember` tablolarıyla belirlenir (ekip 
 | `POST /api/ai/chat` | Asistana soru (`conversationId` yoksa yeni sohbet) |
 | `GET /api/ai/conversations`, `GET/DELETE /api/ai/conversations/:id` | Sohbet geçmişi |
 | `POST /api/ai/daily-insight` | Günlük değerlendirme (günde bir kez üretilir) |
+| `GET /api/ai/usage?ay=YYYY-MM` | Şirketin AI kullanımı, tahmini maliyeti, dağılımlar, hatalar (ADMIN, `ai:usage-read`) |
+| `GET /api/ai/usage/me` | Kullanıcının bugünkü kullanımı/limitleri ve bu ayki kullanımı |
+| `PATCH /api/ai/budget` | AI açık/kapalı, aylık bütçe, eşik, kişi başı günlük limitler (ADMIN, `ai:budget-manage`) |
+| `GET/POST /api/ai/prices` | Kullanılan modeller ve geçerli fiyatları / şirkete özel fiyat (POST: ADMIN; ilgili kayıtlar yeniden hesaplanır) |
 | `POST /api/meetings/:id/summary` | Toplantı özeti + karar/görev önerileri |
 | `GET/POST /api/reports`, `GET/DELETE /api/reports/:id` | Raporlar (gerçek verilerden; `type`, `memberId`, `teamId`) |
 | `POST /api/reports/:id/narrative` | Rapora AI yorumu |
@@ -152,7 +156,7 @@ Kararlar:
 
 - **Soft delete** (`deletedAt`): kullanıcı, şirket, proje, görev, iş kaydı, toplantı, not, sohbet ve raporlarda.
 - **Özel notlar:** `Note.visibility = PRIVATE` olan notlar yöneticiler dahil yalnızca yazarına görünür.
-- **AI maliyeti:** Model fiyatları kodda değil `AIModelPrice` tablosunda tutulur. `AIUsageLog` sağlayıcının döndürdüğü gerçek token sayılarını saklar. Maliyet alanı açıkça `estimatedCostUsd` olarak adlandırıldı: gerçek fatura değil, tahmindir.
+- **AI maliyeti:** Model fiyatları kodda değil `AIModelPrice` tablosunda tutulur. `AIUsageLog` sağlayıcının döndürdüğü gerçek token sayılarını saklar. Maliyet alanı açıkça `estimatedCostUsd` olarak adlandırıldı: gerçek fatura değil, tahmindir. Fiyatlar sistem varsayılanı (`companyId = null`) veya şirkete özel olabilir (bkz. §9.2).
 - **Raporlar:** `Report.data` (gerçek metrikler) ile `Report.aiNarrative` (AI yorumu) ayrı sütunlarda tutulur.
 - **Denetim:** `AuditLog` yönetim işlemlerini (rol değişikliği, davet, devre dışı bırakma) kaydeder. `ActivityLog` görev ve proje geçmişini tutar.
 - Kimlikler `cuid()` (uygulama tabloları) ve `UUID` (kimlik tabloları) biçimindedir; tahmin edilemezler.
@@ -274,6 +278,27 @@ Toplu raporlarda (çalışan, ekip, şirket) başkalarının iş kayıtları `gr
 **Denetim kaydı:** Tüm yönetim işlemleri `writeAudit` ile aynı veritabanı işleminde yazılır (`company.*`, `member.*`, `invitation.*`, `team.*`; önceki/sonraki değerler `metadata`'da). Liste, kişi adlarını yalnızca aynı şirketin üyelerinden çözer. Oturum işlemleri şirkete bağlı olmadığı için bu ekranda yoktur.
 
 **Türkçe arama:** Yerel veritabanı `C` yerel ayarında olduğundan `ILIKE` Türkçe harfleri katlamaz (`ç`≠`Ç`, `i`≠`İ`). `textSearch(alanlar, sorgu)` sorgunun Türkçe küçük/büyük, cümle ve başlık biçimlerini `OR` ile arar. Ekip adı benzersizliği JS'te `toLocaleLowerCase("tr-TR")` ile karşılaştırılır.
+
+## 9.2 AI maliyet yönetimi (Aşama 6)
+
+```
+services/ai/budget.ts         ay aralığı, fiyat çözümleme, tahmini maliyet, aylık harcama, bütçe uyarıları
+services/ai/usage.service.ts  kullanım raporu, kişisel kullanım, bütçe/limit güncelleme, fiyat tanımlama
+lib/ai-labels.ts              işlem ve hata türlerinin Türkçe adları
+lib/validations/ai-admin.ts   bütçe ve fiyat şemaları
+```
+
+**Sayılan istek:** `status ∈ {SUCCESS, ERROR}` ve `cached = false`. Önbellekten dönenler ve `BLOCKED` kayıtlar maliyete, bütçeye ve günlük limite sayılmaz; raporda ayrı gösterilir. Demo sağlayıcının maliyeti 0 yazılır.
+
+**Fiyat çözümleme (`resolvePrice`):** İsteğin tarihinde geçerli (`effectiveFrom ≤ tarih`) en yeni **şirket** fiyatı; yoksa en yeni **sistem** fiyatı; o da yoksa maliyet `null` (uydurulmaz) ve rapor "fiyatı tanımlı olmayan kullanım" uyarısı verir. Benzersizlik: `(companyId, provider, model, effectiveFrom)`; aynı gün için tekrar girilen fiyat günceller.
+
+**Yeniden hesaplama (`setModelPrice`):** Fiyat, geçerlilik gününün İstanbul gece yarısından itibaren geçerlidir (gelecek tarih reddedilir). Aynı işlemde şirketin bu sağlayıcı/model kayıtlarının maliyeti `[effectiveFrom, şirketin bir sonraki fiyatı)` aralığında tek bir SQL `UPDATE` ile yeniden hesaplanır: `round((promptTokens × girdi + completionTokens × çıktı) / 1e6, 6)`. Gemini düşünme tokenleri `completionTokens` içindedir (çıktı olarak ücretlendirilir). Fiyat değişikliği denetim kaydına (`ai.price-set`) kaç kaydın etkilendiğiyle yazılır.
+
+**Bütçe uyarıları (`checkBudgetAlerts`):** Bu ayın tahmini harcaması bütçeye bölünür. `≥ %100` ise `limitAlertSentAt`, eşik üstündeyse `lastAlertSentAt` bu ayın başından eskiyse koşullu `updateMany` ile "sahiplenilir"; yalnızca sahiplenen süreç bildirim gönderir (eşzamanlı isteklerde çift bildirim olmaz). Doğrudan bütçe aşılınca iki alan birlikte işaretlenir ve yalnızca "doldu" uyarısı gider. Bildirim aktif ADMIN üyelerine `AI_BUDGET_WARNING` türüyle gider ve kullanıcının `aiBudget` tercihine uyar. Bütçe veya eşik değiştirilirse iki alan sıfırlanıp yeniden değerlendirilir. Uyarı hatası AI yanıtını bozmaz.
+
+**Yeniden deneme kaydı:** `AIUsageLog.attempts` sağlayıcıya yapılan deneme sayısını tutar (yalnızca geçici hatalar tekrar denenir, en fazla 3).
+
+**Gizlilik:** Kullanım raporu kişi başına yalnızca istek/token/maliyet sayılarını gösterir; prompt ve yanıt içerikleri hiçbir zaman kaydedilmediği için raporda da yoktur. Kişi adları yalnızca aynı şirketin üyelerinden çözülür.
 
 ## 10. Yerel geliştirme veritabanı
 

@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Bell, ShieldCheck, UserRound } from "lucide-react";
+import { Bell, Bot, ShieldCheck, UserRound } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const ITEMS = [
   { href: "/ayarlar", label: "Profil", icon: UserRound },
   { href: "/ayarlar/guvenlik", label: "Güvenlik", icon: ShieldCheck },
   { href: "/ayarlar/bildirimler", label: "Bildirim tercihleri", icon: Bell },
+  { href: "/ayarlar/yapay-zeka", label: "Yapay zekâ kullanımım", icon: Bot },
 ];
 
 /** Ayarlar alt menüsü: masaüstünde dikey, mobilde yatay kaydırılabilir. */

@@ -139,15 +139,15 @@ model User {
   sessions               Session[]
   accounts               Account[]
   memberships            CompanyMember[]
-  createdCompanies       Company[]                @relation("CompanyCreator")
-  sentInvitations        Invitation[]             @relation("InvitationSender")
-  acceptedInvitations    Invitation[]             @relation("InvitationAcceptor")
-  ownedProjects          Project[]                @relation("ProjectOwner")
+  createdCompanies       Company[]               @relation("CompanyCreator")
+  sentInvitations        Invitation[]            @relation("InvitationSender")
+  acceptedInvitations    Invitation[]            @relation("InvitationAcceptor")
+  ownedProjects          Project[]               @relation("ProjectOwner")
   projectMemberships     ProjectMember[]
-  assignedTasks          Task[]                   @relation("TaskAssignee")
-  createdTasks           Task[]                   @relation("TaskCreator")
+  assignedTasks          Task[]                  @relation("TaskAssignee")
+  createdTasks           Task[]                  @relation("TaskCreator")
   workLogs               WorkLog[]
-  organizedMeetings      Meeting[]                @relation("MeetingOrganizer")
+  organizedMeetings      Meeting[]               @relation("MeetingOrganizer")
   meetingParticipations  MeetingParticipant[]
   meetingNotes           MeetingNote[]
   notes                  Note[]
@@ -241,7 +241,7 @@ model Company {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
-  createdBy     User?           @relation("CompanyCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdBy     User?             @relation("CompanyCreator", fields: [createdById], references: [id], onDelete: SetNull)
   members       CompanyMember[]
   invitations   Invitation[]
   teams         Team[]
@@ -253,6 +253,7 @@ model Company {
   conversations AIConversation[]
   aiUsageLogs   AIUsageLog[]
   aiBudget      AIUsageBudget?
+  aiModelPrices AIModelPrice[]
   aiCache       AIAnalysisCache[]
   notifications Notification[]
   reports       Report[]
@@ -591,6 +592,8 @@ model AIUsageLog {
   estimatedCostUsd Decimal?        @db.Decimal(12, 6)
   cached           Boolean         @default(false)
   latencyMs        Int?
+  /// Sağlayıcıya yapılan deneme sayısı (geçici hatalarda yeniden deneme dahil).
+  attempts         Int             @default(1)
   errorCode        String?
   createdAt        DateTime        @default(now())
 
@@ -606,16 +609,19 @@ model AIUsageLog {
 
 /// Şirket bazında AI bütçesi ve kullanıcı limitleri.
 model AIUsageBudget {
-  id                     String   @id @default(cuid())
-  companyId              String   @unique
-  aiEnabled              Boolean  @default(true)
-  monthlyBudgetUsd       Decimal  @default(50) @db.Decimal(10, 2)
-  perUserDailyRequests   Int      @default(100)
-  perUserDailyTokens     Int      @default(200000)
+  id                    String    @id @default(cuid())
+  companyId             String    @unique
+  aiEnabled             Boolean   @default(true)
+  monthlyBudgetUsd      Decimal   @default(50) @db.Decimal(10, 2)
+  perUserDailyRequests  Int       @default(100)
+  perUserDailyTokens    Int       @default(200000)
   /// Bütçenin yüzde kaçında uyarı verileceği.
-  alertThresholdPercent  Int      @default(80)
-  lastAlertSentAt        DateTime?
-  updatedAt              DateTime @updatedAt
+  alertThresholdPercent Int       @default(80)
+  /// Eşik uyarısının bu ay gönderildiği an (ayda bir kez).
+  lastAlertSentAt       DateTime?
+  /// "Bütçe doldu" uyarısının bu ay gönderildiği an (ayda bir kez).
+  limitAlertSentAt      DateTime?
+  updatedAt             DateTime  @updatedAt
 
   company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
@@ -623,16 +629,22 @@ model AIUsageBudget {
 }
 
 /// Model fiyatları kodda sabit değildir; bu tablodan yapılandırılır.
+/// Model fiyatları (USD / 1M token). companyId boş satırlar sistem varsayılanıdır.
+/// Bir tarih için önce şirketin o tarihte yürürlükteki fiyatı, yoksa sistem varsayılanı kullanılır.
 model AIModelPrice {
-  id                   String   @id @default(cuid())
-  provider             String
-  model                String
-  inputPricePer1MUsd   Decimal  @db.Decimal(10, 4)
-  outputPricePer1MUsd  Decimal  @db.Decimal(10, 4)
-  effectiveFrom        DateTime @default(now())
-  createdAt            DateTime @default(now())
+  id                  String   @id @default(cuid())
+  companyId           String?
+  provider            String
+  model               String
+  inputPricePer1MUsd  Decimal  @db.Decimal(10, 4)
+  outputPricePer1MUsd Decimal  @db.Decimal(10, 4)
+  effectiveFrom       DateTime @default(now())
+  createdAt           DateTime @default(now())
 
-  @@unique([provider, model, effectiveFrom])
+  company Company? @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, provider, model, effectiveFrom])
+  @@index([provider, model, effectiveFrom])
   @@map("ai_model_prices")
 }
 
@@ -695,22 +707,22 @@ model NotificationPreference {
 
 /// Oluşturulan raporlar. `data` gerçek metrikleri, `aiNarrative` AI yorumunu ayrı tutar.
 model Report {
-  id          String     @id @default(cuid())
-  companyId   String
-  createdById String?
-  type        ReportType
-  title       String
-  periodStart DateTime
-  periodEnd   DateTime
+  id           String     @id @default(cuid())
+  companyId    String
+  createdById  String?
+  type         ReportType
+  title        String
+  periodStart  DateTime
+  periodEnd    DateTime
   /// Rapor kapsamı (kullanıcı, proje vb. filtreler).
-  scope       Json?
+  scope        Json?
   /// Veritabanından hesaplanan gerçek veriler.
-  data        Json
+  data         Json
   /// Yapay zekâ tarafından yazılan yorum (gerçek verilerden ayrı).
-  aiNarrative String?
+  aiNarrative  String?
   aiUsageLogId String?
-  deletedAt   DateTime?
-  createdAt   DateTime   @default(now())
+  deletedAt    DateTime?
+  createdAt    DateTime   @default(now())
 
   company    Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
   createdBy  User?       @relation(fields: [createdById], references: [id], onDelete: SetNull)

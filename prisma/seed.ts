@@ -72,10 +72,14 @@ const PRICES_EFFECTIVE_FROM = new Date("2026-01-01T00:00:00Z");
 
 async function seedModelPrices() {
   for (const p of MODEL_PRICES) {
-    await prisma.aIModelPrice.upsert({
-      where: { provider_model_effectiveFrom: { provider: p.provider, model: p.model, effectiveFrom: PRICES_EFFECTIVE_FROM } },
-      create: { provider: p.provider, model: p.model, inputPricePer1MUsd: p.input, outputPricePer1MUsd: p.output, effectiveFrom: PRICES_EFFECTIVE_FROM },
-      update: {},
+    // Sistem varsayılanı (companyId boş). Bileşik benzersiz anahtar boş değerle sorgulanamadığı için önce aranır.
+    const exists = await prisma.aIModelPrice.findFirst({
+      where: { companyId: null, provider: p.provider, model: p.model, effectiveFrom: PRICES_EFFECTIVE_FROM },
+      select: { id: true },
+    });
+    if (exists) continue;
+    await prisma.aIModelPrice.create({
+      data: { provider: p.provider, model: p.model, inputPricePer1MUsd: p.input, outputPricePer1MUsd: p.output, effectiveFrom: PRICES_EFFECTIVE_FROM },
     });
   }
 }

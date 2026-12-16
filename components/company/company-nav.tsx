@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Building2, History, KeyRound, LayoutDashboard, Settings2, Users, UsersRound } from "lucide-react";
+import { Bot, Building2, History, KeyRound, LayoutDashboard, Settings2, Users, UsersRound } from "lucide-react";
 import { can, type Permission, type Role } from "@/lib/permissions/roles";
 import { cn } from "@/lib/utils";
 
@@ -11,6 +11,7 @@ const ITEMS: { href: string; label: string; icon: typeof Building2; permission: 
   { href: "/sirket/calisanlar", label: "Çalışanlar", icon: Users, permission: "member:read" },
   { href: "/sirket/ekipler", label: "Ekipler", icon: UsersRound, permission: "task:read-team" },
   { href: "/sirket/roller", label: "Roller ve izinler", icon: KeyRound, permission: "member:read" },
+  { href: "/sirket/yapay-zeka", label: "Yapay zekâ", icon: Bot, permission: "ai:usage-read" },
   { href: "/sirket/denetim", label: "Denetim kaydı", icon: History, permission: "audit:read" },
   { href: "/sirket/ayarlar", label: "Şirket ayarları", icon: Settings2, permission: "company:update" },
 ];

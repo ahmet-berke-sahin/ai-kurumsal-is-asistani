@@ -86,6 +86,7 @@ async function Roles() {
           <li>Özel notlar yalnızca yazarına görünür; Yönetici dahil kimse göremez.</li>
           <li>İş kayıtlarının içeriği yalnızca sahibine açıktır. Çalışan, ekip ve şirket raporlarında yalnızca adetleri yer alır.</li>
           <li>AI sohbetleri ve kişisel raporlar yalnızca oluşturan kişiye görünür.</li>
+          <li>Yönetici, maliyet takibi için kişi başına AI istek ve token sayılarını görür; soruların ve cevapların içeriği kaydedilmez.</li>
         </ul>
       </Card>
     </>

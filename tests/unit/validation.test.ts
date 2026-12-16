@@ -3,6 +3,7 @@ import { safeRedirectPath, signUpSchema } from "@/lib/validations/auth";
 import { createCompanySchema, createInvitationSchema, updateMemberSchema } from "@/lib/validations/company";
 import { consume, resetRateLimits } from "@/lib/security/rate-limit";
 import { slugify } from "@/lib/utils/slug";
+import { aiBudgetSchema, modelPriceSchema, monthKeySchema } from "@/lib/validations/ai-admin";
 
 describe("Kayıt formu doğrulaması", () => {
   const valid = { name: "Ayşe Yılmaz", email: "Ayse@Nova.com ", password: "guvenli123", passwordConfirm: "guvenli123" };
@@ -108,5 +109,35 @@ describe("Aşama 5 doğrulamaları", () => {
   it("üye güncellemesinde unvan tek başına gönderilebilir; boş unvan kaldırma anlamına gelir", () => {
     expect(updateMemberSchema.parse({ jobTitle: "" })).toEqual({ jobTitle: null });
     expect(updateMemberSchema.safeParse({ jobTitle: "x".repeat(81) }).success).toBe(false);
+  });
+});
+
+describe("AI bütçe ve fiyat şemaları (Aşama 6)", () => {
+  it("bütçe: en az bir alan gerekir; sınırlar ve ondalıklar denetlenir", () => {
+    expect(aiBudgetSchema.safeParse({}).success).toBe(false);
+    expect(aiBudgetSchema.parse({ monthlyBudgetUsd: 12.5, alertThresholdPercent: 75 })).toEqual({ monthlyBudgetUsd: 12.5, alertThresholdPercent: 75 });
+    expect(aiBudgetSchema.safeParse({ monthlyBudgetUsd: 0.5 }).success).toBe(false);
+    expect(aiBudgetSchema.safeParse({ monthlyBudgetUsd: 10.123 }).success).toBe(false);
+    expect(aiBudgetSchema.safeParse({ perUserDailyRequests: 1.5 }).success).toBe(false);
+    expect(aiBudgetSchema.safeParse({ perUserDailyTokens: 999 }).success).toBe(false);
+    expect(aiBudgetSchema.safeParse({ alertThresholdPercent: 101 }).success).toBe(false);
+    expect(aiBudgetSchema.safeParse({ monthlyBudgetUsd: Number.NaN }).success).toBe(false);
+  });
+
+  it("fiyat: sağlayıcı, model adı, 0–1000 aralığı, 4 ondalık ve ISO tarih", () => {
+    const valid = { provider: "gemini", model: " gemini-3.5-flash ", inputPricePer1MUsd: 0.075, outputPricePer1MUsd: 0, effectiveFrom: "2026-12-01" };
+    expect(modelPriceSchema.parse(valid).model).toBe("gemini-3.5-flash");
+    expect(modelPriceSchema.safeParse({ ...valid, provider: "mock" }).success).toBe(false);
+    expect(modelPriceSchema.safeParse({ ...valid, model: "kötü model" }).success).toBe(false);
+    expect(modelPriceSchema.safeParse({ ...valid, inputPricePer1MUsd: -1 }).success).toBe(false);
+    expect(modelPriceSchema.safeParse({ ...valid, inputPricePer1MUsd: 1000.5 }).success).toBe(false);
+    expect(modelPriceSchema.safeParse({ ...valid, outputPricePer1MUsd: 0.12345 }).success).toBe(false);
+    expect(modelPriceSchema.safeParse({ ...valid, effectiveFrom: "01.12.2026" }).success).toBe(false);
+  });
+
+  it("ay anahtarı YYYY-MM biçiminde olmalı", () => {
+    expect(monthKeySchema.safeParse("2026-12").success).toBe(true);
+    expect(monthKeySchema.safeParse("2026-13").success).toBe(false);
+    expect(monthKeySchema.safeParse("2026-1").success).toBe(false);
   });
 });
