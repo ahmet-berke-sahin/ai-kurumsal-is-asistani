@@ -78,7 +78,7 @@ MANAGER rolünün kapsamı `Team` / `TeamMember` tablolarıyla belirlenir (ekip 
 
 - REST; tüm yanıtlar `{ data }` veya `{ error: { code, message, details } }` biçimindedir. Bu biçim ileride mobil istemcilerin de aynı API'yi kullanabilmesi için seçildi.
 - `route()` sarmalayıcısı (`lib/api/handler.ts`):
-  - `AppError` → uygun HTTP kodu (401/403/404/409/422/429; AI hataları 502/503),
+  - `AppError` → uygun HTTP kodu (401/403/404/409/422/429; AI hataları 502/503; yapılandırılmamış özellik `NOT_CONFIGURED` 503),
   - `ZodError` → 422 + alan bazlı hatalar,
   - beklenmeyen hata → 500 (ayrıntı istemciye sızdırılmaz, loglara hassas veri yazılmaz),
   - `connection()` ile handler'ın build sırasında önceden render edilmesi engellenir.
@@ -115,10 +115,10 @@ MANAGER rolünün kapsamı `Team` / `TeamMember` tablolarıyla belirlenir (ekip 
 | `GET/POST /api/projects` | Görünür projeler (`?status=`) / proje oluştur (MANAGER+) |
 | `GET/PATCH/DELETE /api/projects/:id` | Proje detayı / güncelle / sil (soft) |
 | `POST /api/projects/:id/members`, `DELETE …/members/:userId` | Proje üyesi ekle / çıkar |
-| `GET/POST /api/tasks` | Görevler (`scope, status, priority, projectId, assigneeId, q`) / oluştur |
+| `GET/POST /api/tasks` | Görevler (`scope, status, priority, projectId, assigneeId, q, due=overdue\|today\|week\|none, sort=due\|priority\|updated\|created, page`; sayfalı: `{ items, total, page, pageCount, pageSize }`, 25'er) / oluştur |
 | `GET/PATCH/DELETE /api/tasks/:id` | Görev detayı / güncelle (durum, sıra, atama…) / sil |
 | `GET /api/tasks/:id/activity` | Görevin değişiklik geçmişi |
-| `GET/POST /api/work-logs`, `GET/PATCH/DELETE /api/work-logs/:id` | Kişisel iş kayıtları (`projectId, from, to, q`) |
+| `GET/POST /api/work-logs`, `GET/PATCH/DELETE /api/work-logs/:id` | Kişisel iş kayıtları (`projectId, from, to, q, category, page`; sayfalı, 20'şer) |
 | `GET/POST /api/meetings`, `GET/PATCH/DELETE /api/meetings/:id` | Toplantılar (`when=upcoming\|past`) |
 | `POST /api/meetings/:id/notes`, `DELETE …/notes/:noteId` | Toplantı notları |
 | `POST /api/meetings/:id/tasks` | Toplantıdan görev oluştur |
@@ -135,6 +135,8 @@ MANAGER rolünün kapsamı `Team` / `TeamMember` tablolarıyla belirlenir (ekip 
 | `POST /api/meetings/:id/summary` | Toplantı özeti + karar/görev önerileri |
 | `GET/POST /api/reports`, `GET/DELETE /api/reports/:id` | Raporlar (gerçek verilerden; `type`, `memberId`, `teamId`) |
 | `POST /api/reports/:id/narrative` | Rapora AI yorumu |
+| `GET /api/reports/:id/pdf` | Raporun PDF'i (yalnızca sahibi; `Content-Disposition: attachment`, `no-store`) |
+| `GET\|POST /api/cron/reminders` | Zamanlanmış hatırlatmalar, tüm şirketler (`Authorization: Bearer CRON_SECRET`; tanımsızsa 503, yanlışsa 401) |
 
 ## 6. Davet güvenliği
 
@@ -300,13 +302,35 @@ lib/validations/ai-admin.ts   bütçe ve fiyat şemaları
 
 **Gizlilik:** Kullanım raporu kişi başına yalnızca istek/token/maliyet sayılarını gösterir; prompt ve yanıt içerikleri hiçbir zaman kaydedilmediği için raporda da yoktur. Kişi adları yalnızca aynı şirketin üyelerinden çözülür.
 
+## 9.3 Son dokunuşlar (Aşama 7)
+
+```
+services/pdf/report-pdf.ts       rapor → PDF (pdfkit, gömülü Geist yazı tipi)
+services/reminder.service.ts     görev/toplantı hatırlatmaları (zamanlayıcı + kullanıcı kapsamı)
+lib/api/cron-auth.ts             zamanlayıcı uçlarının sabit süreli Bearer kontrolü
+components/work/pager.tsx        URL tabanlı sayfalama
+```
+
+**PDF:** `reportPdf()` önce `getReport()` ile sahiplik kuralını uygular (başkasının raporu 404), sonra aynı `ReportData` anlık görüntüsünden PDF üretir; web sayfasıyla aynı veri ve görünürlük. pdfkit `serverExternalPackages` ile paketlenmeden yüklenir. Standart PDF yazı tiplerinde Türkçe harfler olmadığından `assets/fonts/Geist-*.ttf` gömülür; dosyalar `outputFileTracingIncludes` ile yalnızca PDF rotasının production çıktısına eklenir (anahtar picomatch kalıbı olduğu için köşeli parantezler kaçışlıdır). AI yorumu markdown'dan sade bloklara çevrilir ve ayrı, etiketli bölümde basılır.
+
+**Hatırlatmalar:** `runReminders(now, scope)` üç tür bildirim üretir: teslimi bugün/yarın (İstanbul günü) olan açık görev, son 30 günde teslimi geçmiş açık görev, 24 saat içinde başlayacak toplantı. Her bildirimin `dedupeKey` değeri vardır (`task-due:{id}:{gün}`, `task-overdue:{id}:{teslim günü}`, `meeting:{id}:{başlangıç}`); `(userId, dedupeKey)` benzersiz indeksi ve `createMany({ skipDuplicates })` ile aynı hatırlatma iki kez yazılmaz, eşzamanlı çalıştırmalar da güvenlidir. Anahtar teslim/başlangıç tarihini içerdiği için tarih değişirse yeni hatırlatma gider. Alıcılar aktif üyeliğe göre süzülür, `notify()` bildirim tercihine uyar.
+- Tetikleyiciler: `/api/cron/reminders` (tüm şirketler; Vercel Cron, GitHub Actions veya sistem cron'u ile örn. saatte bir) ve uygulama kabuğu (`app/(app)/layout.tsx`): okunmamış sayısından önce `ensureUserReminders()` yalnızca o kullanıcı ve aktif şirket için çalışır; süreç belleğinde kişi başı 10 dakikalık sınır vardır, hata olursa loglanır ve sayfa etkilenmez. Menü ve zil aynı istekte React `cache()` ile tek hesap paylaşır.
+
+**Filtreler ve sayfalama:** Görev sorgusu `taskWhere()` içinde birleşir (görünürlük kuralı + filtreler + teslim aralığı). Liste görünümü `listTasksPage()` ile sunucuda sıralanır ve `skip/take` ile sayfalanır; sıralamalar kararlı olsun diye her zaman `id` ile biter. "Teslim tarihi" sıralamasında açık görevler (`completedAt` boş) önce gelir; tarihsizler sonda. Kanban ve proje sayfası `listTasks()` ile en fazla 500 görev alır. Sayfa ve filtreler URL'de tutulur; aralık dışı sayfa son sayfaya çekilir.
+
+**Güvenlik başlıkları:** `next.config.ts` tüm yanıtlara CSP (`default-src 'self'`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, `frame-ancestors 'none'`, görseller yalnızca `data:`/`blob:`), `X-Frame-Options`, `nosniff`, `Referrer-Policy`, `Permissions-Policy` ve production'da HSTS ekler. Nonce kullanılmaz: nonce her isteği dinamik yapar ve Cache Components'in önceden üretilen statik kabuğunu kaldırır; bu yüzden betiklerde `'unsafe-inline'` vardır. `upgrade-insecure-requests` eklenmedi (HTTPS'i HSTS zorunlu kılar; yerelde http://localhost bozulmaz).
+
+**Hata sınırları:** `app/(app)/error.tsx` (kabuk korunur), `app/error.tsx` (giriş/kayıt/davet/başlangıç), `app/global-error.tsx` (kök düzen; kendi `<html>` etiketiyle). Hepsi `retry()` ile sayfa verisini yeniden çeker ve yalnızca hata kodunu (`digest`) gösterir.
+
 ## 10. Yerel geliştirme veritabanı
 
 Sistemde PostgreSQL kurulu olmayabileceği için `scripts/db-dev.ts`, `@embedded-postgres` paketindeki PostgreSQL 17 ikili dosyalarıyla yerel bir sunucu çalıştırır. PostgreSQL, ASCII dışı karakter içeren yollarla çalışamadığından ikili dosyalar ve veri klasörü `~/.project-ai-assistant/` altına kopyalanır. Windows'un Türkçe yerel ayar adı da aynı sorunu çıkardığı için veritabanı `UTF8` kodlama ve `C` yerel ayarıyla oluşturulur. Production ortamında yönetilen bir PostgreSQL kullanılmalıdır.
 
 ## 11. Bilinen sınırlamalar / sonraki adımlar
 
-- Uygulama API'lerindeki rate limiter süreç belleğindedir. Birden fazla sunucu örneğiyle çalışırken Redis gibi paylaşılan bir depoya taşınmalıdır (arayüz buna hazır).
+- Uygulama API'lerindeki rate limiter ve kişisel hatırlatma sınırı süreç belleğindedir. Birden fazla sunucu örneğiyle çalışırken Redis gibi paylaşılan bir depoya taşınmalıdır (arayüz buna hazır).
 - E-posta gönderim altyapısı yok: davet bağlantıları yöneticiye gösterilir ve elle paylaşılır, e-posta doğrulaması kapalıdır.
 - `C` yerel ayarı nedeniyle veritabanı düzeyindeki metin sıralaması Türkçe alfabeye göre değildir; arama `lib/search.ts` varyantlarıyla telafi edilir. Production'da `tr-TR` ICU collation önerilir.
 - Şirket logosu ve profil fotoğrafları veritabanında data URL olarak saklanır; ölçeklenince nesne depolamaya taşınmalıdır.
+- Hatırlatmalar yalnızca uygulama içidir (e-posta/push yok).
+- `npm audit`, Prisma 7'nin bağımlılığı `effect` paketinde 3 yüksek önemli uyarı gösterir; önerilen düzeltme Prisma'yı 6'ya düşürdüğü için uygulanmadı.

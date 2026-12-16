@@ -4,6 +4,7 @@ import { Errors } from "@/lib/errors";
 import type { Prisma } from "@/lib/generated/prisma/client";
 import { addDays, dayKey, zonedToUtc } from "@/lib/utils/dates";
 import { can } from "@/lib/permissions/roles";
+import { slugify } from "@/lib/utils/slug";
 import { REPORT_TYPE_LABELS, REPORT_TYPE_PERMISSION, type ReportRequest, type ReportTypeKey } from "@/lib/validations/report";
 import { assertVisibleProject, ledTeamUserIds, visibleMeetingWhere, visibleTaskWhere } from "@/services/access";
 import { listTeamOptions } from "@/services/team.service";
@@ -391,4 +392,37 @@ export async function getReport(actor: Actor, id: string) {
 export async function deleteReport(actor: Actor, id: string) {
   await getReport(actor, id);
   await prisma.report.update({ where: { id }, data: { deletedAt: new Date() } });
+}
+
+/** Raporun PDF'i. Yalnızca raporun sahibi indirebilir (getReport ile aynı kural). */
+export async function reportPdf(actor: Actor, id: string, now = new Date()) {
+  const report = await getReport(actor, id);
+  const [company, user] = await Promise.all([
+    prisma.company.findUniqueOrThrow({ where: { id: actor.companyId }, select: { name: true } }),
+    prisma.user.findUniqueOrThrow({ where: { id: actor.userId }, select: { name: true } }),
+  ]);
+  const { renderReportPdf } = await import("@/services/pdf/report-pdf");
+  const pdf = await renderReportPdf({ report, companyName: company.name, generatedBy: user.name, now });
+  return { pdf, filename: pdfFilename(report.title, report.periodStart), title: report.title };
+}
+
+/**
+ * ASCII dosya adı: başlığın dönem kısmı ("· 11–17 Aralık 2026") yerine başlangıç tarihi eklenir,
+ * uzun konu adları kelime sınırında kısaltılır. Ör. "haftalik-calisma-raporu-2026-12-11.pdf".
+ * Türkçe başlığın tamamı Content-Disposition'daki filename* alanında ayrıca gönderilir.
+ */
+export function pdfFilename(title: string, periodStart: Date) {
+  const parts = title.split("·").map((p) => p.trim()).filter(Boolean);
+  const words = (parts.length > 1 ? parts.slice(0, -1) : parts)
+    .join(" ")
+    .split(/\s+/)
+    .filter((w) => /[\p{L}\p{N}]/u.test(w)) // slugify boş girdide "sirket" döndürür; harf/rakam içermeyenler atlanır
+    .map(slugify);
+  let slug = "";
+  for (const w of words) {
+    const next = slug ? `${slug}-${w}` : w;
+    if (next.length > 50) break;
+    slug = next;
+  }
+  return `${slug || "rapor"}-${dayKey(periodStart)}.pdf`;
 }

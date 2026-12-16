@@ -8,7 +8,7 @@ import { requirePageContext } from "@/lib/tenant/page";
 import { workLogListQuery } from "@/lib/validations/work";
 import { aiAccess } from "@/services/ai/access";
 import { memberOptions, projectOptions } from "@/services/project.service";
-import { listWorkLogs, workLogCategories } from "@/services/worklog.service";
+import { listWorkLogsPage, workLogCategories } from "@/services/worklog.service";
 
 export const metadata: Metadata = { title: "İş Kayıtlarım" };
 
@@ -28,9 +28,16 @@ const str = (v: string | string[] | undefined) => (typeof v === "string" && v ? 
 async function WorkLogs({ searchParams }: { searchParams: PageProps<"/is-kayitlari">["searchParams"] }) {
   const ctx = await requirePageContext();
   const sp = await searchParams;
-  const parsed = workLogListQuery.safeParse({ projectId: str(sp.proje), from: str(sp.baslangic), to: str(sp.bitis), q: str(sp.ara) });
-  const [logs, projects, members, categories, ai] = await Promise.all([
-    listWorkLogs(ctx, parsed.success ? parsed.data : {}),
+  const parsed = workLogListQuery.safeParse({
+    projectId: str(sp.proje),
+    from: str(sp.baslangic),
+    to: str(sp.bitis),
+    q: str(sp.ara),
+    category: str(sp.kategori),
+    page: str(sp.sayfa),
+  });
+  const [result, projects, members, categories, ai] = await Promise.all([
+    listWorkLogsPage(ctx, parsed.success ? parsed.data : {}),
     projectOptions(ctx),
     memberOptions(ctx),
     workLogCategories(ctx),
@@ -38,7 +45,8 @@ async function WorkLogs({ searchParams }: { searchParams: PageProps<"/is-kayitla
   ]);
   return (
     <WorkLogsView
-      logs={logs}
+      logs={result.items}
+      pagination={result}
       categories={categories}
       ai={ai}
       taskCtx={{ currentUserId: ctx.userId, canAssign: can(ctx.role, "task:assign"), members, projects }}

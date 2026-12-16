@@ -46,6 +46,8 @@ export type NewNotification = {
   title: string;
   body?: string | null;
   link?: string | null;
+  /** Verilirse aynı kullanıcıya aynı anahtarla ikinci bildirim oluşturulmaz. */
+  dedupeKey?: string | null;
 };
 
 /**
@@ -58,17 +60,22 @@ export async function notify(input: NewNotification, db: Db = prisma): Promise<b
     const prefs = await db.notificationPreference.findUnique({ where: { userId: input.userId } });
     if (prefs && prefs[field] === false) return false;
   }
-  await db.notification.create({
-    data: {
-      userId: input.userId,
-      companyId: input.companyId ?? null,
-      type: input.type,
-      title: input.title,
-      body: input.body ?? null,
-      link: input.link ?? null,
-    },
-  });
-  return true;
+  const data = {
+    userId: input.userId,
+    companyId: input.companyId ?? null,
+    type: input.type,
+    title: input.title,
+    body: input.body ?? null,
+    link: input.link ?? null,
+    dedupeKey: input.dedupeKey ?? null,
+  };
+  if (!data.dedupeKey) {
+    await db.notification.create({ data });
+    return true;
+  }
+  // Tekrar anahtarı: aynı anda iki süreç çalışsa bile benzersiz indeks tek kayda izin verir.
+  const created = await db.notification.createMany({ data: [data], skipDuplicates: true });
+  return created.count > 0;
 }
 
 function visibleWhere(userId: string, companyId: string | null): Prisma.NotificationWhereInput {

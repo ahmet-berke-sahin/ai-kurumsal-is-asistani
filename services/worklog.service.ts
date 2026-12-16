@@ -43,29 +43,41 @@ const own = (actor: Actor) => ({
   deletedAt: null,
 });
 
-export async function listWorkLogs(
-  actor: Actor,
-  query: Partial<WorkLogListQuery> = {},
-) {
-  return prisma.workLog.findMany({
-    where: {
-      // Arama koşulu AND içinde: ileride eklenecek başka OR koşullarının üzerine yazmaz.
-      AND: [query.q ? textSearch(["title", "content"], query.q) : {}],
-      ...own(actor),
-      ...(query.projectId ? { projectId: query.projectId } : {}),
-      ...(query.from || query.to
-        ? {
-            workDate: {
-              ...(query.from && { gte: dateOnlyFromInput(query.from) }),
-              ...(query.to && { lte: dateOnlyFromInput(query.to) }),
-            },
-          }
-        : {}),
-    },
-    orderBy: [{ workDate: "desc" }, { createdAt: "desc" }],
-    take: 200,
-    select: workLogSelect,
-  });
+export const WORKLOG_PAGE_SIZE = 20;
+
+function workLogWhere(actor: Actor, query: Partial<WorkLogListQuery>): Prisma.WorkLogWhereInput {
+  return {
+    // Arama koşulu AND içinde: ileride eklenecek başka OR koşullarının üzerine yazmaz.
+    AND: [query.q ? textSearch(["title", "content"], query.q) : {}],
+    ...own(actor),
+    ...(query.projectId ? { projectId: query.projectId } : {}),
+    ...(query.category ? { category: query.category } : {}),
+    ...(query.from || query.to
+      ? {
+          workDate: {
+            ...(query.from && { gte: dateOnlyFromInput(query.from) }),
+            ...(query.to && { lte: dateOnlyFromInput(query.to) }),
+          },
+        }
+      : {}),
+  };
+}
+
+const workLogOrder: Prisma.WorkLogOrderByWithRelationInput[] = [{ workDate: "desc" }, { createdAt: "desc" }, { id: "asc" }];
+
+/** Proje sayfası ve API dışı kullanım: en fazla 200 kayıt. */
+export async function listWorkLogs(actor: Actor, query: Partial<WorkLogListQuery> = {}) {
+  return prisma.workLog.findMany({ where: workLogWhere(actor, query), orderBy: workLogOrder, take: 200, select: workLogSelect });
+}
+
+/** İş kayıtlarım sayfası ve API: sayfalı liste ve toplam sayı. */
+export async function listWorkLogsPage(actor: Actor, query: Partial<WorkLogListQuery> = {}, pageSize = WORKLOG_PAGE_SIZE) {
+  const where = workLogWhere(actor, query);
+  const total = await prisma.workLog.count({ where });
+  const pageCount = Math.max(1, Math.ceil(total / pageSize));
+  const page = Math.min(Math.max(1, query.page ?? 1), pageCount);
+  const items = await prisma.workLog.findMany({ where, orderBy: workLogOrder, skip: (page - 1) * pageSize, take: pageSize, select: workLogSelect });
+  return { items, total, page, pageCount, pageSize };
 }
 
 export async function getWorkLog(actor: Actor, id: string) {

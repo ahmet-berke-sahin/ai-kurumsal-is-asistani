@@ -123,8 +123,16 @@ export const taskListQuery = z.object({
   projectId: id.optional(),
   assigneeId: id.optional(),
   q: z.string().trim().max(100).optional(),
+  /** Teslim tarihi filtresi: geciken, bugün, bu hafta (bugünden itibaren 7 gün), tarihsiz. */
+  due: z.enum(["overdue", "today", "week", "none"]).optional(),
+  /** due: açıklar önce teslim tarihine göre · priority: önce acil · updated: son değişen · created: en yeni. */
+  sort: z.enum(["due", "priority", "updated", "created"]).default("due"),
+  page: z.coerce.number().int().min(1).max(10_000).default(1),
 });
 export type TaskListQuery = z.infer<typeof taskListQuery>;
+
+export const TASK_DUE_FILTER_LABELS = { overdue: "Gecikenler", today: "Bugün teslim", week: "7 gün içinde", none: "Teslim tarihi yok" } as const;
+export const TASK_SORT_LABELS = { due: "Teslim tarihi", priority: "Öncelik", updated: "Son güncellenen", created: "En yeni" } as const;
 
 // ---------------------------------------------------------------- İş kayıtları
 
@@ -150,6 +158,8 @@ export const workLogListQuery = z.object({
   from: z.iso.date().optional(),
   to: z.iso.date().optional(),
   q: z.string().trim().max(100).optional(),
+  category: z.string().trim().min(1).max(60).optional(),
+  page: z.coerce.number().int().min(1).max(10_000).default(1),
 });
 export type WorkLogListQuery = z.infer<typeof workLogListQuery>;
 

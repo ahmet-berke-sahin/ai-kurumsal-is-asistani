@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
-import { CheckCircle2, CircleDashed, ClipboardList, ListPlus, Loader2, MoreHorizontal, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { CheckCircle2, CircleDashed, ClipboardList, ListPlus, Loader2, MoreHorizontal, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import type { AIAccess } from "@/components/ai/types";
 import { EmptyState } from "@/components/feedback/empty-state";
@@ -17,13 +17,26 @@ import { Label } from "@/components/ui/label";
 import { PriorityLabel } from "@/components/work/badges";
 import { ConfirmDelete } from "@/components/work/confirm-delete";
 import { OptionSelect } from "@/components/work/option-select";
+import { Pager } from "@/components/work/pager";
 import { WorkLogDialog, type WorkLogFormValues } from "@/components/worklogs/worklog-dialog";
 import { api } from "@/lib/api/client";
 import { fmt } from "@/lib/format";
 
 type Log = WorkLogFormValues & { summary: string | null; createdAt: Date | string; _count: { tasks: number } };
 
-export function WorkLogsView({ logs, taskCtx, categories, ai }: { logs: Log[]; taskCtx: TaskContext; categories: string[]; ai: AIAccess }) {
+export function WorkLogsView({
+  logs,
+  taskCtx,
+  categories,
+  ai,
+  pagination,
+}: {
+  logs: Log[];
+  taskCtx: TaskContext;
+  categories: string[];
+  ai: AIAccess;
+  pagination: { page: number; pageCount: number; total: number; pageSize: number };
+}) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -34,7 +47,13 @@ export function WorkLogsView({ logs, taskCtx, categories, ai }: { logs: Log[]; t
     const next = new URLSearchParams(params.toString());
     if (value) next.set(key, value);
     else next.delete(key);
+    next.delete("sayfa"); // filtre değişince ilk sayfaya dön
     startTransition(() => router.replace(`${pathname}?${next.toString()}`, { scroll: false }));
+  }
+
+  function clearFilters() {
+    setQuery("");
+    startTransition(() => router.replace(pathname, { scroll: false }));
   }
 
   useEffect(() => {
@@ -51,7 +70,8 @@ export function WorkLogsView({ logs, taskCtx, categories, ai }: { logs: Log[]; t
     groups.set(key, [...(groups.get(key) ?? []), log]);
   }
 
-  const filtersActive = ["proje", "baslangic", "bitis", "ara"].some((k) => params.get(k));
+  const filtersActive = ["proje", "baslangic", "bitis", "ara", "kategori"].some((k) => params.get(k));
+  const categoryOptions = categories.map((c) => ({ id: c, name: c }));
   const createButton = (
     <WorkLogDialog projects={taskCtx.projects} categories={categories} ai={ai} trigger={<Button><Plus />Yeni iş kaydı</Button>} />
   );
@@ -66,6 +86,11 @@ export function WorkLogsView({ logs, taskCtx, categories, ai }: { logs: Log[]; t
         <div className="w-44">
           <OptionSelect value={params.get("proje")} onChange={(v) => setParam("proje", v)} options={taskCtx.projects} noneLabel="Tüm projeler" ariaLabel="Proje filtresi" />
         </div>
+        {categories.length > 0 && (
+          <div className="w-44">
+            <OptionSelect value={params.get("kategori")} onChange={(v) => setParam("kategori", v)} options={categoryOptions} noneLabel="Tüm kategoriler" ariaLabel="Kategori filtresi" />
+          </div>
+        )}
         <div className="grid gap-1">
           <Label htmlFor="from" className="text-xs text-muted-foreground">Başlangıç</Label>
           <Input id="from" type="date" className="w-40" value={params.get("baslangic") ?? ""} onChange={(e) => setParam("baslangic", e.target.value || null)} />
@@ -74,6 +99,12 @@ export function WorkLogsView({ logs, taskCtx, categories, ai }: { logs: Log[]; t
           <Label htmlFor="to" className="text-xs text-muted-foreground">Bitiş</Label>
           <Input id="to" type="date" className="w-40" value={params.get("bitis") ?? ""} onChange={(e) => setParam("bitis", e.target.value || null)} />
         </div>
+        {filtersActive && (
+          <Button variant="ghost" size="sm" className="mb-0.5" onClick={clearFilters}>
+            <X />
+            Filtreleri temizle
+          </Button>
+        )}
         {isPending && <Loader2 className="mb-2 size-4 animate-spin text-muted-foreground" aria-label="Yükleniyor" />}
         <div className="ml-auto">{createButton}</div>
       </div>
@@ -83,7 +114,7 @@ export function WorkLogsView({ logs, taskCtx, categories, ai }: { logs: Log[]; t
           icon={ClipboardList}
           title={filtersActive ? "Filtrelere uyan kayıt yok" : "Henüz iş kaydınız yok"}
           description={filtersActive ? "Filtreleri değiştirmeyi deneyin." : "Günün sonunda yaptıklarınızı yazın; zamanla kendi dijital iş hafızanız oluşur."}
-          action={filtersActive ? <Button variant="outline" size="sm" onClick={() => startTransition(() => router.replace(pathname))}>Filtreleri temizle</Button> : createButton}
+          action={filtersActive ? <Button variant="outline" size="sm" onClick={clearFilters}>Filtreleri temizle</Button> : createButton}
         />
       ) : (
         [...groups.entries()].map(([day, dayLogs]) => (
@@ -95,6 +126,7 @@ export function WorkLogsView({ logs, taskCtx, categories, ai }: { logs: Log[]; t
           </section>
         ))
       )}
+      {logs.length > 0 && <Pager {...pagination} unit="kayıt" />}
     </div>
   );
 }

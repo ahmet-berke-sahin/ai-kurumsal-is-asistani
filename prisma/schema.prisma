@@ -423,6 +423,8 @@ model Task {
   @@index([companyId, assigneeId])
   @@index([companyId, projectId])
   @@index([companyId, dueDate])
+  /// Zamanlanmış hatırlatmalar tüm şirketleri teslim tarihi aralığına göre tarar.
+  @@index([dueDate])
   @@map("tasks")
 }
 
@@ -483,6 +485,8 @@ model Meeting {
   tasks        Task[]
 
   @@index([companyId, startsAt])
+  /// Toplantı hatırlatmaları tüm şirketleri başlangıç saatine göre tarar.
+  @@index([startsAt])
   @@index([companyId, projectId])
   @@map("meetings")
 }
@@ -680,11 +684,14 @@ model Notification {
   body      String?
   link      String?
   readAt    DateTime?
+  /// Zamanlanmış hatırlatmalarda tekrarı önler (ör. "task-due:<görev>:<gün>"). Elle gönderilenlerde boştur.
+  dedupeKey String?
   createdAt DateTime         @default(now())
 
   user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   company Company? @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
+  @@unique([userId, dedupeKey])
   @@index([userId, readAt])
   @@index([userId, createdAt])
   @@map("notifications")

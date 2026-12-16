@@ -75,6 +75,33 @@ npm run build   # production build
 npm run start   # production sunucusu
 ```
 
+## Özellikler (öne çıkanlar)
+
+- **PDF dışa aktarma:** Rapor sayfasındaki *PDF indir* düğmesi raporu sunucuda PDF'e çevirir (Türkçe karakterler için Geist yazı tipi gömülür; `assets/fonts`, SIL OFL 1.1). Yalnızca raporun sahibi indirebilir.
+- **Hatırlatmalar:** Teslimi yaklaşan/geçen görevler ve 24 saat içindeki toplantılar için uygulama içi bildirim. Her hatırlatma bir kez gönderilir.
+- **Filtreler:** Görevlerde teslim tarihi, öncelik, sorumlu, proje filtreleri, sıralama ve 25'erli sayfalama; iş kayıtlarında proje, kategori, tarih aralığı ve sayfalama.
+
+## Zamanlanmış hatırlatmalar (yayına alma)
+
+Hatırlatmalar iki yolla üretilir:
+
+1. **Kullanıcı uygulamayı açtığında**, yalnızca onun için (kişi başı en fazla 10 dakikada bir). Ek ayar gerekmez; yerel geliştirmede bu yeterlidir.
+2. **Zamanlayıcıyla, tüm şirketler için:** `.env` içinde en az 16 karakterlik `CRON_SECRET` tanımlayın ve bir zamanlayıcının (Vercel Cron, GitHub Actions, sistem cron'u) örneğin saatte bir şu isteği atmasını sağlayın:
+
+```bash
+curl -X POST https://<alan-adınız>/api/cron/reminders -H "Authorization: Bearer $CRON_SECRET"
+```
+
+`CRON_SECRET` tanımlı değilse bu uç kapalıdır (503); yanlış değer 401 döner. Uç idempotenttir, sık çağrılması güvenlidir.
+
+## Yayına alma notları
+
+- Yönetilen bir PostgreSQL kullanın; migration'ları `npm run db:deploy` ile uygulayın. Demo seed production'da çalışmaz.
+- `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `NEXT_PUBLIC_APP_URL` ve seçilen AI sağlayıcısının anahtarını sunucu ortam değişkeni olarak tanımlayın; anahtarlar tarayıcıya gönderilmez.
+- API hız sınırı ve hatırlatma sınırı süreç belleğindedir; birden fazla sunucu örneğinde Redis gibi paylaşılan bir depoya taşınmalıdır.
+- Yanıtlara CSP, HSTS (production), `X-Frame-Options` ve diğer güvenlik başlıkları eklenir (`next.config.ts`).
+- `npm audit`, Prisma 7'nin bağımlılığı `effect` paketinde 3 yüksek önemli uyarı gösterir. Önerilen otomatik düzeltme Prisma'yı 6'ya düşürdüğü için **uygulanmamalıdır**; Prisma güncellemesi beklenmelidir.
+
 ## Yapay zekâ yapılandırması
 
 AI özellikleri (iş kaydı analizi, asistan, rapor yorumu, toplantı özeti, günlük değerlendirme) `.env` dosyasındaki sağlayıcıyla çalışır:
@@ -111,7 +138,7 @@ Yalnızca `AI_PROVIDER` ile seçilen sağlayıcının anahtarı gerekir.
 
 Mert, Burak ve Zeynep'in bulunduğu **Ürün Ekibi**'nin lideridir. Rolleri denemek için: Selin ile `/sirket` (admin paneli, ekipler, denetim kaydı, şirket ayarları, şirket raporu), Mert ile ekip ve çalışan raporu, Burak ile yalnızca kişisel kapsam.
 
-Seed ayrıca örnek veriler oluşturur: 4 proje, 23 görev, 15 iş kaydı, 6 toplantı, notlar ve bildirimler. Tarihler seed'in çalıştığı güne göre hesaplanır; dashboard her zaman güncel görünür. Seed'i tekrar çalıştırmak yalnızca demo şirketini silip yeniden oluşturur.
+Seed ayrıca örnek veriler oluşturur: 4 proje, 23 görev, 15 iş kaydı, 6 toplantı, notlar ve birkaç bildirim. Geciken/yaklaşan görev ve toplantı hatırlatmaları seed'de yazılmaz; kullanıcı uygulamayı açtığında gerçek verilerden üretilir. Tarihler seed'in çalıştığı güne göre hesaplanır; dashboard her zaman güncel görünür. Seed'i tekrar çalıştırmak yalnızca demo şirketini silip yeniden oluşturur.
 
 Demo şirketi veritabanında `isDemo = true` ile işaretlenir. Seed betiği production ortamında çalışmayı reddeder.
 
@@ -145,6 +172,9 @@ lib/
   security/          Rate limiting
   api/               API yardımcıları (hata biçimi, doğrulama)
 services/            İş mantığı (Next.js'ten bağımsız, test edilebilir)
+  pdf/               Rapor PDF'i
+  reminder.service.ts  Zamanlanmış hatırlatmalar
+assets/fonts/        PDF'e gömülen yazı tipleri (SIL OFL 1.1)
   access.ts          Görünürlük ve yetki kuralları (projeler, görevler, toplantılar)
 prisma/              Şema, migration'lar ve seed
 scripts/             Geliştirme betikleri (yerel PostgreSQL)

@@ -7,7 +7,7 @@ import { can } from "@/lib/permissions/roles";
 import { requirePageContext } from "@/lib/tenant/page";
 import { taskListQuery } from "@/lib/validations/work";
 import { memberOptions, projectOptions } from "@/services/project.service";
-import { listTasks } from "@/services/task.service";
+import { listTasks, listTasksPage, TASK_LIST_LIMIT } from "@/services/task.service";
 
 export const metadata: Metadata = { title: "Görevler" };
 
@@ -37,14 +37,24 @@ async function Tasks({ searchParams }: { searchParams: PageProps<"/gorevler">["s
     projectId: str(sp.proje),
     assigneeId: str(sp.sorumlu),
     q: str(sp.ara),
+    due: str(sp.teslim),
+    sort: str(sp.sirala),
+    page: str(sp.sayfa),
   });
   const query = parsed.success ? parsed.data : {};
 
-  const [tasks, projects, members] = await Promise.all([listTasks(ctx, query), projectOptions(ctx), memberOptions(ctx)]);
+  // Liste görünümü sayfalıdır (sunucuda sıralanır); kanban tüm sütunları tek seferde gösterir (en fazla TASK_LIST_LIMIT).
+  const [result, projects, members] = await Promise.all([
+    view === "list" ? listTasksPage(ctx, query) : listTasks(ctx, query).then((items) => ({ items, total: items.length, page: 1, pageCount: 1, pageSize: items.length })),
+    projectOptions(ctx),
+    memberOptions(ctx),
+  ]);
 
   return (
     <TasksView
-      initialTasks={tasks}
+      initialTasks={result.items}
+      pagination={view === "list" ? result : undefined}
+      truncated={view === "kanban" && result.items.length >= TASK_LIST_LIMIT}
       view={view}
       openTaskId={str(sp.gorev) ?? null}
       ctx={{ currentUserId: ctx.userId, canAssign: can(ctx.role, "task:assign"), members, projects }}

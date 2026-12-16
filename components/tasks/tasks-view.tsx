@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
-import { Columns3, List, ListChecks, Loader2, Plus, Search } from "lucide-react";
+import { Columns3, List, ListChecks, Loader2, Plus, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { KanbanBoard } from "@/components/tasks/kanban-board";
@@ -14,8 +14,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Pager } from "@/components/work/pager";
 import { api } from "@/lib/api/client";
 import { PRIORITY_LABELS, TASK_STATUS_LABELS, type TaskStatusKey } from "@/lib/labels";
+import { TASK_DUE_FILTER_LABELS, TASK_SORT_LABELS } from "@/lib/validations/work";
 
 const ALL = "__all__";
 
@@ -31,6 +33,8 @@ export function TasksView({
   openTaskId,
   fixedProjectId,
   showFilters = true,
+  pagination,
+  truncated = false,
 }: {
   initialTasks: Task[];
   ctx: TaskContext;
@@ -38,6 +42,10 @@ export function TasksView({
   openTaskId?: string | null;
   fixedProjectId?: string;
   showFilters?: boolean;
+  /** Verilirse liste sunucuda sıralanmış ve sayfalıdır (Görevler sayfası). */
+  pagination?: { page: number; pageCount: number; total: number; pageSize: number };
+  /** Kanban'da sınır kadar görev geldi: bazı görevler gösterilmiyor olabilir. */
+  truncated?: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -75,7 +83,17 @@ export function TasksView({
     if (value) next.set(key, value);
     else next.delete(key);
     next.delete("gorev");
+    // Filtre veya görünüm değişince ilk sayfaya dönülür.
+    next.delete("sayfa");
     startTransition(() => router.replace(`${pathname}?${next.toString()}`, { scroll: false }));
+  }
+
+  function clearFilters() {
+    const next = new URLSearchParams();
+    const view = params.get("gorunum");
+    if (view) next.set("gorunum", view);
+    setQuery("");
+    startTransition(() => router.replace(next.toString() ? `${pathname}?${next.toString()}` : pathname, { scroll: false }));
   }
 
   // Arama kutusu: yazmayı bıraktıktan 350 ms sonra URL'ye yaz.
@@ -125,7 +143,9 @@ export function TasksView({
     [tasks],
   );
 
-  const filtersActive = ["kapsam", "durum", "oncelik", "proje", "sorumlu", "ara"].some((k) => params.get(k));
+  const filtersActive = ["kapsam", "durum", "oncelik", "proje", "sorumlu", "ara", "teslim"].some((k) => params.get(k));
+  // Sayfalı listede sıra sunucudan gelir; proje sayfasında istemcide sıralanır.
+  const listTasks = pagination ? tasks : sorted;
 
   return (
     <div className="grid gap-4">
@@ -144,6 +164,22 @@ export function TasksView({
             )}
             {ctx.canAssign && (
               <FilterSelect label="Sorumlu" value={params.get("sorumlu")} onChange={(v) => setParam("sorumlu", v)} options={Object.fromEntries(ctx.members.map((m) => [m.id, m.name]))} allLabel="Tüm sorumlular" />
+            )}
+            <FilterSelect label="Teslim tarihi" value={params.get("teslim")} onChange={(v) => setParam("teslim", v)} options={TASK_DUE_FILTER_LABELS} allLabel="Tüm teslim tarihleri" />
+            {view === "list" && pagination && (
+              <FilterSelect
+                label="Sıralama"
+                value={params.get("sirala") === "due" ? null : params.get("sirala")}
+                onChange={(v) => setParam("sirala", v)}
+                options={{ priority: `Sırala: ${TASK_SORT_LABELS.priority}`, updated: `Sırala: ${TASK_SORT_LABELS.updated}`, created: `Sırala: ${TASK_SORT_LABELS.created}` }}
+                allLabel={`Sırala: ${TASK_SORT_LABELS.due}`}
+              />
+            )}
+            {filtersActive && (
+              <Button variant="ghost" size="sm" onClick={clearFilters}>
+                <X />
+                Filtreleri temizle
+              </Button>
             )}
             {isPending && <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Yükleniyor" />}
           </>
@@ -164,6 +200,11 @@ export function TasksView({
         </div>
       </div>
 
+      {truncated && (
+        <p className="rounded-md border border-warning/40 bg-warning/5 px-3 py-2 text-sm">
+          Kanban en fazla {tasks.length} görev gösterir; bazı görevler görünmüyor olabilir. Filtreleri daraltın veya liste görünümünü kullanın.
+        </p>
+      )}
       {tasks.length === 0 && view === "list" ? (
         <EmptyState
           icon={ListChecks}
@@ -171,14 +212,17 @@ export function TasksView({
           description={filtersActive ? "Filtreleri değiştirmeyi deneyin." : "İlk görevinizi oluşturarak başlayın."}
           action={
             filtersActive && (
-              <Button variant="outline" size="sm" onClick={() => startTransition(() => router.replace(pathname))}>
+              <Button variant="outline" size="sm" onClick={clearFilters}>
                 Filtreleri temizle
               </Button>
             )
           }
         />
       ) : view === "list" ? (
-        <TaskTable tasks={sorted} now={now} hideProject={Boolean(fixedProjectId)} onOpen={open} onToggleDone={(t, done) => patch(t, { status: done ? "DONE" : "TODO" })} />
+        <>
+          <TaskTable tasks={listTasks} now={now} hideProject={Boolean(fixedProjectId)} onOpen={open} onToggleDone={(t, done) => patch(t, { status: done ? "DONE" : "TODO" })} />
+          {pagination && <Pager {...pagination} unit="görev" />}
+        </>
       ) : (
         <KanbanBoard tasks={tasks} now={now} onOpen={open} onMove={(t, status, position) => patch(t, { status, position })} />
       )}

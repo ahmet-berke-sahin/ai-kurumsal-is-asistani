@@ -244,7 +244,8 @@ export async function seedWorkData(prisma: PrismaClient, companyId: string, team
   });
 
   // ------------------------------------------------------------------ Bildirimler
-  const n = (userId: string, type: "TASK_ASSIGNED" | "TASK_OVERDUE" | "MEETING_REMINDER" | "ANNOUNCEMENT" | "TASK_DUE_SOON", title: string, body: string, hoursAgo: number, read = false) => ({
+  // Teslim/gecikme/toplantı hatırlatmaları burada eklenmez: services/reminder.service.ts gerçek verilerden üretir.
+  const n = (userId: string, type: "TASK_ASSIGNED" | "ANNOUNCEMENT", title: string, body: string, hoursAgo: number, read = false) => ({
     userId,
     companyId,
     type,
@@ -255,15 +256,8 @@ export async function seedWorkData(prisma: PrismaClient, companyId: string, team
   });
   await prisma.notification.createMany({
     data: [
-      n(u.selin, "TASK_OVERDUE", "Geciken görev", "\"Performans değerlendirme formlarını topla\" görevinin teslim tarihi geçti.", 2),
-      n(u.selin, "MEETING_REMINDER", "Toplantı hatırlatması", "CRM müşteri sunumu 2 gün sonra 14:00'te.", 5),
       n(u.selin, "ANNOUNCEMENT", "Yönetici duyurusu", "Yıl sonu toplantısı 27 Aralık'ta yapılacaktır.", 30, true),
       n(u.burak, "TASK_ASSIGNED", "Yeni görev atandı", "Mert Kaya size \"Ödeme ekranı API bağlantısı\" görevini atadı.", 3),
-      n(u.burak, "TASK_OVERDUE", "Geciken görev", "\"Hata kayıt (logging) altyapısını kur\" görevinin teslim tarihi geçti.", 1),
-      n(u.zeynep, "TASK_DUE_SOON", "Yaklaşan teslim tarihi", "\"Müşteri sunumunu hazırla\" görevi yarın teslim edilmeli.", 4),
-      n(u.zeynep, "MEETING_REMINDER", "Toplantı hatırlatması", "Sprint 15 planlama yarın 10:00'da.", 6, true),
-      n(u.mert, "TASK_OVERDUE", "Geciken görev", "\"Proje bütçe revizyonu\" görevinin teslim tarihi geçti.", 2),
-      n(u.mert, "MEETING_REMINDER", "Toplantı hatırlatması", "Sprint 15 planlama yarın 10:00'da.", 6),
     ],
   });
 

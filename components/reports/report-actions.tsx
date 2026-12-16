@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Loader2, RefreshCw, Sparkles, Trash2 } from "lucide-react";
+import { FileDown, Loader2, RefreshCw, Sparkles, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { DemoBadge } from "@/components/ai/demo-badge";
 import type { AIAccess } from "@/components/ai/types";
@@ -73,5 +73,45 @@ export function DeleteReportButton({ reportId }: { reportId: string }) {
         }
       }}
     />
+  );
+}
+
+/** Raporu PDF olarak indirir. Hata olursa ham JSON yerine anlaşılır bir bildirim gösterilir. */
+export function DownloadPdfButton({ reportId }: { reportId: string }) {
+  const [pending, setPending] = useState(false);
+
+  async function download() {
+    setPending(true);
+    try {
+      const res = await fetch(`/api/reports/${reportId}/pdf`, { credentials: "same-origin" });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+        throw new Error(body?.error?.message ?? "PDF oluşturulamadı.");
+      }
+      const blob = await res.blob();
+      const disposition = res.headers.get("Content-Disposition") ?? "";
+      const utf8 = disposition.match(/filename\*=UTF-8''([^;]+)/)?.[1];
+      const ascii = disposition.match(/filename="([^"]+)"/)?.[1];
+      const name = utf8 ? decodeURIComponent(utf8) : (ascii ?? "rapor.pdf");
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "PDF oluşturulamadı.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <Button variant="outline" onClick={download} disabled={pending}>
+      {pending ? <Loader2 className="animate-spin" /> : <FileDown />}
+      PDF indir
+    </Button>
   );
 }

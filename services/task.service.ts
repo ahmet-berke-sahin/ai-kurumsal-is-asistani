@@ -4,7 +4,7 @@ import { textSearch } from "@/lib/search";
 import { diff, logActivity } from "@/lib/activity";
 import { Errors } from "@/lib/errors";
 import { can } from "@/lib/permissions/roles";
-import { endOfDayFromInput } from "@/lib/utils/dates";
+import { addDays, endOfDayFromInput, startOfDay } from "@/lib/utils/dates";
 import type { TaskInput, TaskListQuery, TaskUpdateInput } from "@/lib/validations/work";
 import { assertActiveMembers, assertVisibleProject, canManageProject, visibleMeetingWhere, visibleTaskWhere } from "@/services/access";
 import type { Actor } from "@/services/company.service";
@@ -33,11 +33,30 @@ export type TaskDTO = Prisma.TaskGetPayload<{ select: typeof taskSelect }>;
 
 const toDue = (v: string | null | undefined) => (v === undefined ? undefined : v ? endOfDayFromInput(v) : null);
 
-export async function listTasks(actor: Actor, query: Partial<TaskListQuery> = {}) {
-  const visible = await visibleTaskWhere(actor);
-  const where: Prisma.TaskWhereInput = {
+/** Kanban ve proje sayfası için tek seferde getirilen en fazla görev. Liste görünümü sayfalıdır. */
+export const TASK_LIST_LIMIT = 500;
+export const TASK_PAGE_SIZE = 25;
+
+function dueWhere(due: TaskListQuery["due"], now: Date): Prisma.TaskWhereInput {
+  const today = startOfDay(now);
+  switch (due) {
+    case "overdue":
+      return { status: { not: "DONE" }, dueDate: { lt: now } };
+    case "today":
+      return { dueDate: { gte: today, lt: addDays(today, 1) } };
+    case "week":
+      return { dueDate: { gte: today, lt: addDays(today, 7) } };
+    case "none":
+      return { dueDate: null };
+    default:
+      return {};
+  }
+}
+
+async function taskWhere(actor: Actor, query: Partial<TaskListQuery>, now: Date): Promise<Prisma.TaskWhereInput> {
+  return {
     AND: [
-      visible,
+      await visibleTaskWhere(actor),
       query.scope === "mine" ? { assigneeId: actor.userId } : {},
       query.scope === "created" ? { creatorId: actor.userId } : {},
       query.status ? { status: query.status } : {},
@@ -45,14 +64,54 @@ export async function listTasks(actor: Actor, query: Partial<TaskListQuery> = {}
       query.projectId ? { projectId: query.projectId } : {},
       query.assigneeId ? { assigneeId: query.assigneeId } : {},
       query.q ? textSearch(["title"], query.q) : {},
+      dueWhere(query.due, now),
     ],
   };
+}
+
+/**
+ * Sıralama. "due": açık görevler önce (tamamlanma tarihi boş), teslim tarihine göre; tamamlananlar en son,
+ * en yeni tamamlanan önce. completedAt, durum DONE olduğunda dolar ve yeniden açılınca boşalır (updateTask).
+ * Öncelik enum'u LOW < MEDIUM < HIGH < URGENT sırasındadır; "desc" önce acil olanları getirir.
+ */
+function taskOrder(sort: TaskListQuery["sort"] | undefined): Prisma.TaskOrderByWithRelationInput[] {
+  const tie: Prisma.TaskOrderByWithRelationInput = { id: "asc" };
+  switch (sort) {
+    case "priority":
+      return [{ completedAt: { sort: "desc", nulls: "first" } }, { priority: "desc" }, { dueDate: { sort: "asc", nulls: "last" } }, tie];
+    case "updated":
+      return [{ updatedAt: "desc" }, tie];
+    case "created":
+      return [{ createdAt: "desc" }, tie];
+    default:
+      return [{ completedAt: { sort: "desc", nulls: "first" } }, { dueDate: { sort: "asc", nulls: "last" } }, { createdAt: "desc" }, tie];
+  }
+}
+
+/** Kanban / proje sayfası: filtrelenmiş görevler (en fazla TASK_LIST_LIMIT), kanban sırasına göre. */
+export async function listTasks(actor: Actor, query: Partial<TaskListQuery> = {}, now = new Date()) {
   return prisma.task.findMany({
-    where,
+    where: await taskWhere(actor, query, now),
     orderBy: [{ position: "asc" }, { createdAt: "desc" }],
-    take: 500,
+    take: TASK_LIST_LIMIT,
     select: taskSelect,
   });
+}
+
+/** Liste görünümü: sayfalı, sunucuda sıralanmış görevler ve toplam sayı. */
+export async function listTasksPage(actor: Actor, query: Partial<TaskListQuery> = {}, now = new Date(), pageSize = TASK_PAGE_SIZE) {
+  const where = await taskWhere(actor, query, now);
+  const total = await prisma.task.count({ where });
+  const pageCount = Math.max(1, Math.ceil(total / pageSize));
+  const page = Math.min(Math.max(1, query.page ?? 1), pageCount);
+  const items = await prisma.task.findMany({
+    where,
+    orderBy: taskOrder(query.sort),
+    skip: (page - 1) * pageSize,
+    take: pageSize,
+    select: taskSelect,
+  });
+  return { items, total, page, pageCount, pageSize };
 }
 
 export async function getTask(actor: Actor, taskId: string) {

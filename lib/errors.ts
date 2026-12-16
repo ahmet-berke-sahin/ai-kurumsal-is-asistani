@@ -15,6 +15,7 @@ export type AppErrorCode =
   | "AI_LIMIT_EXCEEDED"
   | "AI_UNAVAILABLE"
   | "AI_INVALID_OUTPUT"
+  | "NOT_CONFIGURED"
   | "INTERNAL_ERROR";
 
 const STATUS: Record<AppErrorCode, number> = {
@@ -30,6 +31,7 @@ const STATUS: Record<AppErrorCode, number> = {
   AI_LIMIT_EXCEEDED: 429,
   AI_UNAVAILABLE: 503,
   AI_INVALID_OUTPUT: 502,
+  NOT_CONFIGURED: 503,
   INTERNAL_ERROR: 500,
 };
 

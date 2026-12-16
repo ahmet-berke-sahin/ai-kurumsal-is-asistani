@@ -1,4 +1,4 @@
-import { Suspense } from "react";
+import { cache, Suspense } from "react";
 import { AppSidebar } from "@/components/layout/app-sidebar";
 import { PageTitle } from "@/components/layout/page-title";
 import { NotificationBell } from "@/components/notifications/notification-bell";
@@ -16,6 +16,16 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { requirePageContext } from "@/lib/tenant/page";
 import { listUserCompanies } from "@/services/company.service";
 import { countUnread } from "@/services/notification.service";
+import { ensureUserReminders } from "@/services/reminder.service";
+
+/**
+ * Okunmamış bildirim sayısı. Önce kullanıcının zamanlanmış hatırlatmaları üretilir (en fazla 10 dakikada bir;
+ * zamanlayıcı olmayan ortamlarda da çalışsın diye). `cache` ile aynı istekte menü ve zil tek sorgu paylaşır.
+ */
+const unreadCount = cache(async (userId: string, companyId: string | null) => {
+  await ensureUserReminders(userId, companyId);
+  return countUnread(userId, companyId);
+});
 
 /**
  * Oturum gerektiren uygulama alanının kabuğu: sol menü + üst bar + içerik.
@@ -54,7 +64,7 @@ async function SidebarSession() {
   const ctx = await requirePageContext();
   const [companies, unread] = await Promise.all([
     listUserCompanies(ctx.userId),
-    countUnread(ctx.userId, ctx.companyId),
+    unreadCount(ctx.userId, ctx.companyId),
   ]);
   return (
     <AppSidebar
@@ -69,7 +79,7 @@ async function SidebarSession() {
 
 async function HeaderBell() {
   const ctx = await requirePageContext();
-  return <NotificationBell unread={await countUnread(ctx.userId, ctx.companyId)} />;
+  return <NotificationBell unread={await unreadCount(ctx.userId, ctx.companyId)} />;
 }
 
 function SidebarFallback() {

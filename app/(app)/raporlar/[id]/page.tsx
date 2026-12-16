@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 import { AlertTriangle, ArrowLeft, CalendarDays, CheckCircle2, ClipboardList, Database, ListTodo, TrendingUp } from "lucide-react";
 import { WeeklyChart } from "@/components/dashboard/weekly-chart";
-import { DeleteReportButton, ReportNarrative } from "@/components/reports/report-actions";
+import { DeleteReportButton, DownloadPdfButton, ReportNarrative } from "@/components/reports/report-actions";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
@@ -55,7 +55,7 @@ async function ReportDetail({ params }: PageProps<"/raporlar/[id]">) {
           <ArrowLeft className="size-4" />
           Raporlar
         </Link>
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0">
             <Badge variant="outline" className="mb-2 font-normal">{REPORT_TYPE_LABELS[type] ?? type}</Badge>
             <h2 className="text-2xl font-semibold tracking-tight">{report.title}</h2>
@@ -68,16 +68,19 @@ async function ReportDetail({ params }: PageProps<"/raporlar/[id]">) {
               Dönem: {fmt.dateOnly(report.periodStart)} – {fmt.dateOnly(report.periodEnd)} · Oluşturuldu: {fmt.dateTime(report.createdAt)}
             </p>
           </div>
-          <DeleteReportButton reportId={report.id} />
+          <div className="flex shrink-0 items-center gap-1">
+            <DownloadPdfButton reportId={report.id} />
+            <DeleteReportButton reportId={report.id} />
+          </div>
         </div>
       </div>
 
       <ReportNarrative reportId={report.id} narrative={report.aiNarrative} ai={ai} />
 
       <section aria-label="Gerçek veriler" className="grid grid-cols-1 gap-6">
-        <div className="flex items-center gap-2 text-sm font-semibold">
-          <Database className="size-4 text-muted-foreground" />
-          Gerçek veriler
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm font-semibold">
+          <Database className="size-4 shrink-0 text-muted-foreground" />
+          <span className="whitespace-nowrap">Gerçek veriler</span>
           <span className="font-normal text-muted-foreground">· rapor oluşturulduğu andaki kayıtlardan hesaplandı</span>
         </div>
 

@@ -1,6 +1,6 @@
 # Uygulama Durumu
 
-Son güncelleme: 17 Aralık 2026 (Aşama 6) · Geçici ürün adı: **Project AI Assistant**
+Son güncelleme: 17 Aralık 2026 (Aşama 7 — tüm aşamalar tamamlandı) · Geçici ürün adı: **Project AI Assistant**
 
 | Aşama | Kapsam | Durum |
 | --- | --- | --- |
@@ -10,7 +10,69 @@ Son güncelleme: 17 Aralık 2026 (Aşama 6) · Geçici ürün adı: **Project AI
 | 4 | Yapay zekâ (OpenAI + Gemini, analiz, asistan, raporlama) | ✅ Tamamlandı (Gemini canlı test edildi; OpenAI edilmedi) |
 | 5 | Şirket yönetimi (admin paneli, ekipler, roller, şirket raporları) | ✅ Tamamlandı |
 | 6 | AI maliyet yönetimi (kullanım, bütçe, fiyatlar, uyarılar) | ✅ Tamamlandı |
-| 7 | Son dokunuşlar (PDF, bildirimler, testler, production) | ⏳ Sıradaki |
+| 7 | Son dokunuşlar (PDF, hatırlatmalar, filtreler, güvenlik, production) | ✅ Tamamlandı |
+
+---
+
+## Aşama 7 — Son dokunuşlar ✅
+
+### Tamamlananlar
+
+**PDF dışa aktarma** — rapor sayfasında "PDF indir" (`GET /api/reports/[id]/pdf`)
+- Sunucuda gerçek PDF (pdfkit). Standart PDF yazı tiplerinde ş/ğ/ı/İ olmadığı için Geist yazı tipi gömülür (`assets/fonts`, SIL OFL 1.1; production çıktısına `outputFileTracingIncludes` ile dahil)
+- Web sayfasıyla aynı içerik ve görünürlük kuralı: yalnızca raporun sahibi indirir; şirket raporlarında iş kaydı içeriği yerine yalnızca adet
+- AI yorumu ayrı ve "AI tarafından yazıldı" etiketli bölümde; gerçek veriler (göstergeler, proje ilerlemesi, günlük/proje/kişi tabloları, görev, iş kaydı ve toplantı listeleri) ayrı bölümde. Tablolar sayfa geçişinde başlığı tekrarlar; altbilgide şirket, tarih ve "Sayfa x / y"
+- Dosya adı: Türkçe başlık (`filename*`) + ASCII yedek (`haftalik-calisma-raporu-2026-12-11.pdf`); `Cache-Control: private, no-store`; kişi başı dakikada 30 istek
+
+**Zamanlanmış hatırlatmalar** (`services/reminder.service.ts`)
+- Teslimi bugün/yarın olan görev ("Teslim tarihi yaklaşıyor"), teslimi geçmiş görev (son 30 gün, "Geciken görev"), 24 saat içinde başlayacak toplantı (düzenleyen + katılımcılar)
+- Tekrar yok: her bildirim benzersiz bir anahtar taşır (`Notification.dedupeKey`, kullanıcı başına benzersiz indeks). Teslim tarihi değişirse yeni hatırlatma gider
+- Yalnızca aktif üyelere, açık ve atanmış görevler için; silinmiş görev/proje atlanır; bildirim tercihlerine uyar
+- İki tetikleyici: (1) `GET|POST /api/cron/reminders` — `Authorization: Bearer CRON_SECRET`, tüm şirketler; gizli değer yoksa uç kapalı (503), yanlışsa 401; (2) kullanıcı uygulamayı açtığında yalnızca kendi hatırlatmaları (kişi başı en fazla 10 dakikada bir; zamanlayıcı olmayan ortamda da çalışır)
+- Demo seed'deki sabit hatırlatma bildirimleri kaldırıldı; artık gerçek görev/toplantı verisinden üretiliyor
+
+**Gelişmiş filtreler ve sayfalama**
+- Görevler: teslim tarihi filtresi (gecikenler, bugün, 7 gün içinde, tarihsiz), sıralama (teslim tarihi, öncelik, son güncellenen, en yeni), "Filtreleri temizle". Liste görünümü sunucuda sıralanır ve 25'erli sayfalanır (önceki 500 görev sınırı kalktı). Kanban tek seferde en fazla 500 görev gösterir; sınıra ulaşılırsa uyarı çıkar
+- İş kayıtları: kategori filtresi, 20'şerli sayfalama (önceki 200 kayıt sınırı kalktı)
+- Sayfa numarası URL'de (`?sayfa=`): geri tuşu ve paylaşılan bağlantı çalışır; filtre değişince ilk sayfaya dönülür; aralık dışı sayfa son sayfaya çekilir
+- `GET /api/tasks` ve `GET /api/work-logs` artık sayfalı yanıt döner: `{ items, total, page, pageCount, pageSize }`
+
+**Güvenlik ve dayanıklılık**
+- İçerik güvenliği politikası (CSP): dış kaynaklı betik/stil/çerçeve, `<base>` ve form hedefi değiştirme ve eklenti nesneleri engellenir. Nonce kullanılmadı (Cache Components'in statik kabuğunu korumak için; Next.js rehberindeki "nonce'suz" yaklaşım)
+- `app/error.tsx` (giriş/kayıt/davet sayfaları) ve `app/global-error.tsx` (kök düzen) eklendi; hata ekranı sayfa verisini yeniden çekerek tekrar dener ve yalnızca hata kodunu gösterir
+- Yeni indeksler: `tasks(dueDate)`, `meetings(startsAt)` — zamanlayıcının şirketler arası taraması için
+
+**Bulunan ve düzeltilen hatalar**
+- PDF başlığında "TEKNOLOJI" (İngilizce büyük harf) → Türkçe büyük harf dönüşümü
+- Toplantı hatırlatmasında "14:00'da" ek hatası → eksiz "Başlangıç: yarın, saat 14:00"
+- PDF ASCII dosya adı 40 karakterde kesilip "2026"yı "202" yapıyordu → kelime sınırında kısaltma, dönem yerine başlangıç tarihi
+- Rapor sayfasında "Gerçek veriler" başlığı dar ekranda iki satıra bölünüyordu → düzeltildi
+
+### Doğrulama
+
+| Kontrol | Sonuç |
+| --- | --- |
+| `npm run typecheck` | ✅ Hatasız |
+| `npm run lint` | ✅ Hatasız |
+| `npm test` | ✅ 190/190 test geçti (19 dosya) |
+| `npm run build` + `npm run start` (production) | ✅ Başarılı; güvenlik başlıkları (CSP, HSTS, X-Frame-Options) yanıtlarda; zamanlayıcı ucu CRON_SECRET olmadan 503 |
+| Production PDF | ✅ 4 sayfa, 2 gömülü yazı tipi (production çıktısında yazı tipleri bulundu), doğru başlıklar; "PDF indir" düğmesi Türkçe adlı dosyayı indiriyor |
+| Tarayıcı — Çalışan (burak) | ✅ Uygulamayı açınca "Geciken görev" hatırlatması zile düştü; teslim/sıralama filtreleri; 30 deneme göreviyle 2 sayfa ("26–37 / 37 görev"); iş kaydı kategori filtresi; PDF indirme |
+| Tarayıcı — Ekip Yöneticisi (mert) | ✅ Kendi geciken görev hatırlatması; "Sorumlu" filtresi; gecikenler filtresi liste ve kanbanda; başkasının raporunun PDF'i 404 |
+| Tarayıcı — Admin (selin) | ✅ Kendi hatırlatması; şirket, AI kullanım, ayarlar ve asistan sayfalarında CSP ihlali yok |
+| Mobil (375 px) | ✅ Görevler (filtreler + sayfalama), iş kayıtları ve rapor sayfası; yatay taşma yok |
+
+Tarayıcı denemesindeki geçici görevler ve raporlar demo seed yeniden çalıştırılarak temizlendi.
+
+Yeni testler: `tests/integration/report-pdf.test.ts` (PDF geçerliliği, gömülü yazı tipi, yalnızca sahip, çok sayfa, markdown dönüşümü, dosya adı), `tests/integration/reminders.test.ts` (yaklaşan/geciken/toplantı, tekrar yok, tarih değişince yeni hatırlatma, devre dışı üye, tercih, silinmiş proje, kullanıcı kapsamı ve 10 dakika sınırı, şirket izolasyonu, zamanlayıcı kimlik kontrolü), `tests/integration/list-filters.test.ts` (teslim filtreleri, sıralamalar, birleşik filtreler ve görünürlük, sayfalama, sorgu şemaları, iş kaydı kategori ve sayfalaması).
+
+### Bilinen sınırlamalar
+
+- Hatırlatmalar yalnızca uygulama içi (e-posta/push yok). Production'da `CRON_SECRET` tanımlanıp bir zamanlayıcı ayarlanmazsa hatırlatmalar yalnızca kullanıcı uygulamayı açtığında üretilir.
+- 10 dakikalık kişisel hatırlatma sınırı ve API hız sınırı bellek içinde; çoklu sunucuda Redis'e taşınmalı.
+- CSP `'unsafe-inline'` betiklere izin verir (nonce'suz yaklaşımın bedeli). Daha sıkı politika için nonce (sayfalar dinamikleşir) veya deneysel SRI gerekir.
+- `npm audit`: Prisma 7'nin bağımlılığı `effect` paketinde 3 yüksek önemli uyarı. Önerilen "düzeltme" Prisma'yı 6'ya düşürdüğü için uygulanmadı; Prisma güncellemesi beklenmeli. Uyarı Prisma'nın yapılandırma/CLI katmanında, uygulamanın istek yolunda değil.
+- Grafikler (Recharts) yalnızca kullanıldıkları dört sayfanın paketine girer; ilk boyamada boşluk olmaması için sunucuda çizilmeye devam eder (tembel yükleme yapılmadı).
 
 ---
 
@@ -77,7 +139,7 @@ Yeni testler: `tests/unit/validation.test.ts` (bütçe, fiyat ve ay şemaları) 
 
 - Maliyetler tahmindir; sağlayıcının gerçek faturasıyla otomatik karşılaştırma yok.
 - Bildirimler yalnızca uygulama içi (e-posta gönderimi yok).
-- Kullanım grafiği ve tablolar tek ay gösterir; dışa aktarma (CSV/PDF) Aşama 7'de değerlendirilecek.
+- Kullanım grafiği ve tablolar tek ay gösterir; AI kullanım raporunun dışa aktarması yok (Aşama 7'de PDF yalnızca çalışma raporları için eklendi).
 - Fiyat silme yok; yanlış fiyat aynı gün için yeniden girilerek düzeltilir.
 
 ---
@@ -432,11 +494,6 @@ Test dosyaları:
 
 ---
 
-## Sıradaki: Aşama 7 — Son dokunuşlar
-
-- PDF dışa aktarma, zamanlanmış hatırlatma bildirimleri, gelişmiş filtreler
-- Performans, responsive kontroller, testlerin genişletilmesi, production build ve yayına alma notları
-
 ## Dış bağlantılar / API anahtarları
 
 | Gereksinim | Ne zaman | Durum |
@@ -444,5 +501,6 @@ Test dosyaları:
 | `OPENAI_API_KEY` | Aşama 4 (kod hazır) | Yok — OpenAI canlı test edilmedi (isteğe bağlı) |
 | `GEMINI_API_KEY` | Aşama 4 (kod hazır) | ✅ Eklendi, canlı test edildi (yalnızca kullanıcının yerel `.env` dosyasında) |
 | Production PostgreSQL (`DATABASE_URL`) | Yayına alma | Gerekmiyor (yerel sunucu kullanılıyor) |
+| `CRON_SECRET` | Yayına alma (hatırlatma zamanlayıcısı) | İsteğe bağlı — yerelde tanımsız; uç kapalı, hatırlatmalar uygulama açılınca üretiliyor |
 
 Gemini entegrasyonu canlı test edildi. OpenAI entegrasyonu gerçek anahtar olmadığı için canlı test edilmedi.
