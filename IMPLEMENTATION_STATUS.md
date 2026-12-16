@@ -7,10 +7,39 @@ Son güncelleme: 16 Aralık 2026 (Aşama 5) · Geçici ürün adı: **Project AI
 | 1 | Temel altyapı | ✅ Tamamlandı |
 | 2 | Profesyonel arayüz (sidebar, dashboard, ayarlar) | ✅ Tamamlandı |
 | 3 | İş yönetimi (iş kayıtları, görevler, projeler, toplantılar, notlar) | ✅ Tamamlandı |
-| 4 | Yapay zekâ (OpenAI + Gemini, analiz, asistan, raporlama) | ✅ Tamamlandı (sağlayıcılar canlı test edilmedi) |
+| 4 | Yapay zekâ (OpenAI + Gemini, analiz, asistan, raporlama) | ✅ Tamamlandı (Gemini canlı test edildi; OpenAI edilmedi) |
 | 5 | Şirket yönetimi (admin paneli, ekipler, roller, şirket raporları) | ✅ Tamamlandı |
 | 6 | AI maliyet yönetimi | ⏳ Sıradaki |
 | 7 | Son dokunuşlar (PDF, bildirimler, testler, production) | ⬜ |
+
+---
+
+## Canlı AI denemesi (Gemini) — 16 Aralık 2026
+
+Kullanıcı kendi Gemini anahtarını `.env` dosyasına ekledi (anahtar sohbette paylaşılmadı, git'e gönderilmez). Çalışan rolüyle (burak) beş AI özelliği gerçek Gemini ile denendi:
+
+| Özellik | Sonuç | Süre |
+| --- | --- | --- |
+| İş kaydı analizi | ✅ Proje eşleşti, "yarın" doğru tarihe çevrildi, tamamlanan/bekleyen işler ve görev önerileri ayrıldı | ~4 sn |
+| AI asistanı | ✅ Kayıtlara dayalı cevap, doğru kaynak bağlantıları, markdown başlık/liste | ~6 sn |
+| Rapor yorumu | ✅ Rapordaki sayılarla tutarlı yorum | ~6 sn |
+| Toplantı özeti | ✅ Notu olmayan toplantıda karar/görev uydurmadı | ~7 sn |
+| Günlük değerlendirme | ✅ Geciken görevi doğru belirtti | ~2 sn |
+
+**Canlı denemenin ortaya çıkardığı ve düzeltilen sorunlar** (demo sağlayıcıda görülmüyordu):
+- **Model kapatılmış:** `gemini-2.0-flash` artık sunulmuyor (404). Varsayılan model `gemini-3.5-flash` yapıldı (`.env.example`, kod, README).
+- **Kaynak biçimi:** Model birden çok kaynağı `[K6, K8]` biçiminde yazınca cevapta ham metin kalıyordu. `services/ai/citations.ts` gruplu referansları `[K6][K8]` biçimine çevirir ve uydurma referansları metinden siler; arayüz eski mesajlardaki bu biçimi de tanır.
+- **İngilizce durum kodları:** Modele görev durumu/önceliği `IN_PROGRESS`, `HIGH` gibi kodlarla gidiyordu ve cevaba sızıyordu. Artık Türkçe etiketlerle gider ("Devam Ediyor", "Yüksek", tür: "Görev").
+- **Yavaşlık ve eksik maliyet:** İlk asistan cevabı 52 sn sürdü; modelin "düşünme" tokenleri (~1100) hem gecikmeye hem ücrete ekleniyordu ve maliyet hesabında sayılmıyordu. `thinkingLevel: "low"` varsayılan yapıldı (`GEMINI_THINKING_LEVEL`), düşünme tokenleri çıktı tokenlerine eklendi. Aynı soru tipi ~6 sn'ye indi.
+- **Testlerin gerçek API'ye gitme riski:** Testler `.env` dosyasını okuduğu için gerçek anahtara erişebiliyordu. Test ortamında AI anahtarları artık her zaman silinir (anahtarsız da 144/144 test geçiyor).
+- Yöneticiye gösterilen "yapılandırılmadı" uyarısı artık yalnızca seçili sağlayıcının anahtarını ister ("OpenAI veya Gemini" yerine).
+
+Yeni testler: `tests/unit/gemini-provider.test.ts` (istek biçimi, anahtarın URL'de olmaması, düşünme tokenlerinin sayılması, 503 sınıflandırması), kaynak referansı birim testleri, asistan entegrasyon testi (gruplu referans + Türkçe durumlar).
+
+**Bilinen durumlar**
+- `gemini-3.5-flash` için `ai_model_prices` tablosunda fiyat yok; bu yüzden tahmini maliyet **gösterilmiyor (null)**. Fiyat uydurulmadı; güncel fiyatların girilmesi Aşama 6 (maliyet yönetimi) kapsamında.
+- Google tarafında yoğunluk olduğunda (503) bazı modeller yanıt vermiyor veya çok yavaşlıyor; uygulama yeniden dener ve sonunda anlaşılır bir hata gösterir.
+- OpenAI canlı test edilmedi; `gpt-4o-mini` modelinin hâlâ sunulduğu doğrulanmadı.
 
 ---
 
@@ -56,13 +85,13 @@ Son güncelleme: 16 Aralık 2026 (Aşama 5) · Geçici ürün adı: **Project AI
 | `npm run typecheck` | ✅ Hatasız |
 | `npm run lint` | ✅ Hatasız |
 | `npm run build` | ✅ Başarılı |
-| `npm test` | ✅ 137/137 test geçti (14 dosya) |
+| `npm test` | ✅ 137/137 test geçti (14 dosya; canlı AI düzeltmeleriyle 144/144, 15 dosya) |
 | Tarayıcı — Admin (selin) | ✅ Genel bakış, ekip oluşturma (Türkçe yinelenen ad reddi), çalışan ekleme (Çalışan rolünde liderlik kutusu kapalı), ekip silme, denetim kaydında üç işlem, logo yükleme/kaldırma ve değiştiricide görünme, boş şirket adı reddi, rol filtresi, unvan düzenleme, kendi rolünü değiştirme reddi (403), şirket raporu (çalışan bazlı sayılar toplamla tutarlı, iş kaydı içeriği yok) |
 | Tarayıcı — Ekip Yöneticisi (mert) | ✅ Alt menüde Genel bakış/Denetim/Ayarlar yok; Ekipler'de yalnızca Ürün Ekibi, düzenleme düğmesi yok; ekip raporu ve Burak için çalışan raporu oluşturuldu; admin için çalışan raporu 404, şirket raporu 403 |
 | Tarayıcı — Çalışan (burak) | ✅ Menüde yalnızca Çalışanlar; `/sirket` ana sayfaya yönlendiriyor; Türkçe arama ("çelik" → Zeynep Çelik); rapor türlerinde yalnızca 6 kişisel tür; ekip oluşturma, denetim kaydı ve şirket güncelleme API'leri 403 |
 | Mobil (375 px) | ✅ Şirket sayfalarında ve şirket raporunda yatay taşma yok (düzeltmelerden sonra) |
 | AI yapılandırılmamış uyarısı | ✅ Admin'e .env talimatı, ekip yöneticisine "yöneticinizle iletişime geçin" |
-| Gerçek OpenAI / Gemini | ⚠️ Hâlâ test edilmedi (API anahtarı yok) |
+| Gerçek OpenAI / Gemini | Aşama 5 sırasında: ⚠️ test edilmemişti. Sonradan Gemini canlı test edildi (aşağıdaki "Canlı AI denemesi" bölümü) |
 
 Yeni testler:
 - `tests/integration/admin.test.ts` (16 senaryo): ekip yetkileri ve kuralları, şirket ayarları ve unvan, denetim kaydı, genel bakış, çalışan/ekip/şirket raporu yetkileri ve gizlilik (iş kaydı içeriği ve özel notlar sızmaz), kişisel raporun değişmediği, Türkçe arama
@@ -80,7 +109,7 @@ Yeni testler:
 
 ## Aşama 4 — Yapay zekâ ✅
 
-> **Önemli:** `.env` dosyasında `OPENAI_API_KEY` ve `GEMINI_API_KEY` boş. OpenAI ve Gemini adaptörleri yazıldı ama **canlı olarak test edilmedi**. Gerçek bir anahtar eklendiğinde ilk denemede istek biçimi ve model adları doğrulanmalı.
+> **Güncelleme (16 Aralık 2026):** Gemini gerçek anahtarla canlı test edildi (bkz. "Canlı AI denemesi"). OpenAI adaptörü hâlâ canlı test edilmedi.
 
 ### Tamamlananlar
 
@@ -124,7 +153,7 @@ Yeni testler:
 | `npm run build` | ✅ Başarılı |
 | `npm test` | ✅ 117/117 test geçti (13 dosya) |
 | Tarayıcıda (demo sağlayıcıyla, çalışan rolü) | ✅ Asistan sohbeti ve kaynaklar, iş kaydı analizi → forma uygulama → onaylı görevle kayıt, rapor oluşturma ve AI yorumu, toplantı özeti, günlük değerlendirme; anahtar yokken "yapılandırılmadı" uyarısı ve kapalı giriş |
-| Gerçek OpenAI / Gemini | ⚠️ Test edilmedi (API anahtarı yok) |
+| Gerçek OpenAI / Gemini | O tarihte ⚠️ test edilmemişti; Gemini sonradan canlı test edildi |
 
 Yeni test dosyaları:
 - `tests/integration/ai.test.ts` (19 senaryo): yapılandırılmamış sağlayıcı, AI kapalı, günlük limit, aylık bütçe, maliyet hesabı, yeniden deneme, kota hatası, geçersiz JSON, önbellek, proje eşleştirme, çıktı kırpma, onaylı görev oluşturma, asistan bağlam izolasyonu (başkasının iş kaydı/özel notu/toplantısı girmez), uydurma kaynak filtresi, rapor gizliliği
@@ -132,7 +161,7 @@ Yeni test dosyaları:
 
 ### Bilinen sınırlamalar
 
-- Sağlayıcılar canlı test edilmedi; demo sağlayıcı gerçek dil anlama yapmaz (basit kurallar).
+- OpenAI canlı test edilmedi; demo sağlayıcı gerçek dil anlama yapmaz (basit kurallar).
 - Asistan bağlam seçimi anahtar kelime ve kurallara dayanır (vektör arama yok); çok genel sorularda ilgili kayıt kaçabilir.
 - Cevaplar akış (streaming) olmadan tek seferde gelir.
 - Bütçe uyarı bildirimi ve kullanım/maliyet ekranları Aşama 6'da; PDF dışa aktarma Aşama 7'de. (Çalışan, ekip ve şirket raporları Aşama 5'te eklendi.)
@@ -345,8 +374,8 @@ Test dosyaları:
 
 | Gereksinim | Ne zaman | Durum |
 | --- | --- | --- |
-| `OPENAI_API_KEY` | Aşama 4 (kod hazır) | Bekleniyor — canlı test için gerekli |
-| `GEMINI_API_KEY` | Aşama 4 (kod hazır) | Bekleniyor — canlı test için gerekli |
+| `OPENAI_API_KEY` | Aşama 4 (kod hazır) | Yok — OpenAI canlı test edilmedi (isteğe bağlı) |
+| `GEMINI_API_KEY` | Aşama 4 (kod hazır) | ✅ Eklendi, canlı test edildi (yalnızca kullanıcının yerel `.env` dosyasında) |
 | Production PostgreSQL (`DATABASE_URL`) | Yayına alma | Gerekmiyor (yerel sunucu kullanılıyor) |
 
-Yapay zekâ entegrasyonu yazıldı ancak gerçek API anahtarı olmadığı için canlı olarak test edilmedi.
+Gemini entegrasyonu canlı test edildi. OpenAI entegrasyonu gerçek anahtar olmadığı için canlı test edilmedi.

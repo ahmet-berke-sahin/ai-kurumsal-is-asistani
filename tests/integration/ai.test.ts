@@ -255,6 +255,22 @@ describe("AI katmanı", () => {
       await expect(getConversation(emp2, res.conversationId)).rejects.toMatchObject({ code: "NOT_FOUND" });
     });
 
+    it("gruplu referanslar ([K1, K99]) düzeltilir; modele durumlar Türkçe gider", async () => {
+      await createTask(emp, taskSchema.parse({ title: "Ödeme ekranını bitir", priority: "HIGH" }));
+      const fake = new FakeProvider(json({ answer: "Açık göreviniz var [K1, K99]. Uydurma [K42] silinir.", sources: [] }));
+      setProviderForTests(fake);
+      const res = await sendMessage(emp, { message: "Açık görevlerim neler?" }, NOW);
+      const conv = await getConversation(emp, res.conversationId);
+      expect(conv.messages[1].content).toBe("Açık göreviniz var [K1]. Uydurma silinir.");
+      expect((conv.messages[1].sources as { ref: string }[]).map((s) => s.ref)).toEqual(["K1"]);
+
+      const payload = fake.lastRequest!.messages.at(-1)!.content;
+      expect(payload).toContain('"durum":"Yapılacak"');
+      expect(payload).toContain('"oncelik":"Yüksek"');
+      expect(payload).toContain('"tur":"Görev"');
+      expect(payload).not.toMatch(/"(TODO|HIGH|Task)"/);
+    });
+
     it("AI hata verirse mesaj kaydedilmez", async () => {
       setProviderForTests(new FakeProvider(async () => { throw new ProviderError("auth", 401); }));
       await expect(sendMessage(emp, { message: "Merhaba asistan" }, NOW)).rejects.toMatchObject({ code: "AI_UNAVAILABLE" });

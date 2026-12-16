@@ -213,7 +213,8 @@ Kimin neyi gördüğü tek dosyada tanımlıdır: `services/access.ts`. Servisle
 services/ai/
   types.ts              AIProvider arayüzü, ProviderError (rate_limit | unavailable | timeout | quota | auth | bad_request)
   providers/openai.ts   OpenAI Chat Completions adaptörü (fetch, JSON modu)
-  providers/gemini.ts   Gemini generateContent adaptörü (anahtar başlıkta, URL'de değil)
+  providers/gemini.ts   Gemini generateContent adaptörü (anahtar başlıkta, URL'de değil; düşünme seviyesi "low", düşünme tokenleri çıktıya sayılır)
+  citations.ts          cevaptaki [K1, K2] gruplarını [K1][K2]'ye çevirir, uydurma referansları siler
   providers/mock.ts     DEMO sağlayıcı — yalnızca geliştirme/test, production'da seçilemez
   provider.ts           AI_PROVIDER'a göre sağlayıcı seçimi; anahtar yoksa null ("yapılandırılmadı")
   retry.ts              exponential backoff + full jitter, Retry-After'a uyum (en fazla 3 deneme)

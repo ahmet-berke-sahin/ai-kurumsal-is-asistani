@@ -83,14 +83,19 @@ AI özellikleri (iş kaydı analizi, asistan, rapor yorumu, toplantı özeti, g�
 | --- | --- |
 | `AI_PROVIDER` | `openai`, `gemini` veya `mock` |
 | `OPENAI_API_KEY` / `OPENAI_MODEL` | OpenAI anahtarı ve modeli (varsayılan `gpt-4o-mini`) |
-| `GEMINI_API_KEY` / `GEMINI_MODEL` | Gemini anahtarı ve modeli (varsayılan `gemini-2.0-flash`) |
+| `GEMINI_API_KEY` / `GEMINI_MODEL` | Gemini anahtarı ve modeli (varsayılan `gemini-3.5-flash`; Google eski modelleri kapatır, gerekirse AI Studio’daki güncel model adını yazın) |
+| `GEMINI_THINKING_LEVEL` | Gemini 3 "düşünme" seviyesi: `low` (varsayılan; hızlı ve ucuz), `medium`, `high`. Düşünme desteklemeyen modelde boş bırakın |
+
+Yalnızca `AI_PROVIDER` ile seçilen sağlayıcının anahtarı gerekir.
+
+**Gemini anahtarı alma:** [Google AI Studio](https://aistudio.google.com) → *Get API key* → *Create API key* (varsayılan proje yeterli). Anahtarı `.env` içinde `GEMINI_API_KEY` satırına yazın, `AI_PROVIDER="gemini"` yapın ve sunucuyu yeniden başlatın. Anahtarı kimseyle paylaşmayın; `.env` git'e gönderilmez.
 
 - Anahtar yoksa AI özellikleri "yapılandırılmadı" uyarısıyla devre dışı kalır; uygulamanın geri kalanı normal çalışır.
 - `AI_PROVIDER="mock"` yalnızca yerel geliştirme için **demo sağlayıcıyı** açar. Gerçek bir yapay zekâ değildir: basit kurallarla, "Demo yanıt" etiketli cevaplar üretir. Production'da seçilemez.
 - Ortam değişkenini değiştirdikten sonra dev sunucusunu yeniden başlatın.
 - Model fiyatları `ai_model_prices` tablosundadır (seed örnek değerler ekler). Gösterilen maliyetler bu fiyatlarla hesaplanan **tahminlerdir**, gerçek fatura değildir.
 
-> **Durum:** OpenAI ve Gemini adaptörleri yazıldı ancak gerçek API anahtarı olmadan **canlı olarak test edilmedi**. AI katmanı (limitler, yeniden deneme, önbellek, doğrulama, erişim kuralları) otomatik testlerde sahte sağlayıcılarla, arayüz akışları demo sağlayıcıyla doğrulandı.
+> **Durum:** **Gemini** (`gemini-3.5-flash`) 16 Aralık 2026'da gerçek anahtarla **canlı test edildi**: iş kaydı analizi, asistan, rapor yorumu, toplantı özeti ve günlük değerlendirme çalışıyor. **OpenAI adaptörü canlı test edilmedi** (anahtar yok); varsayılan `gpt-4o-mini` modelinin hâlâ sunulduğu da doğrulanmadı. Otomatik testler gerçek sağlayıcıya hiç istek atmaz (test ortamında anahtarlar yok sayılır).
 
 ## Demo hesapları (yalnızca yerel geliştirme)
 

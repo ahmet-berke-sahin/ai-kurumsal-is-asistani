@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/db/prisma";
+import { PRIORITY_LABELS, PROJECT_STATUS, TASK_STATUS_LABELS } from "@/lib/labels";
 import { textSearch } from "@/lib/search";
 import type { Prisma } from "@/lib/generated/prisma/client";
 import { addDays, dateOnlyKey, dayKey, startOfDay, zonedToUtc } from "@/lib/utils/dates";
@@ -18,6 +19,15 @@ import type { Actor } from "@/services/company.service";
  */
 
 export type SourceType = "WorkLog" | "Task" | "Meeting" | "Note" | "Project";
+
+/** Modele giden kayıt türü adları (model İngilizce kod yerine Türkçe ad görür). */
+export const SOURCE_TYPE_LABELS: Record<SourceType, string> = {
+  WorkLog: "İş kaydı",
+  Task: "Görev",
+  Meeting: "Toplantı",
+  Note: "Not",
+  Project: "Proje",
+};
 export type Source = { ref: string; type: SourceType; id: string; title: string; date: string | null; href: string };
 
 type Record_ = Source & { data: Record<string, unknown> };
@@ -202,7 +212,7 @@ export async function retrieveContext(actor: Actor, question: string, now = new 
       title: p.name,
       date: p.endDate ? dateOnlyKey(p.endDate) : null,
       href: `/projeler/${p.id}`,
-      data: { durum: p.status, gorevSayilari: Object.fromEntries(counts.map((c) => [c.status, c._count._all])) },
+      data: { durum: PROJECT_STATUS[p.status], gorevSayilari: Object.fromEntries(counts.map((c) => [TASK_STATUS_LABELS[c.status], c._count._all])) },
     });
   }
   for (const l of logs) {
@@ -227,8 +237,8 @@ export async function retrieveContext(actor: Actor, question: string, now = new 
       date: t.completedAt ? dayKey(t.completedAt) : t.dueDate ? dayKey(t.dueDate) : null,
       href: `/gorevler?gorev=${t.id}`,
       data: {
-        durum: t.status,
-        oncelik: t.priority,
+        durum: TASK_STATUS_LABELS[t.status],
+        oncelik: PRIORITY_LABELS[t.priority],
         teslim: t.dueDate ? dayKey(t.dueDate) : null,
         tamamlanma: t.completedAt ? dayKey(t.completedAt) : null,
         proje: t.project?.name ?? null,

@@ -21,7 +21,10 @@ export function getProvider(): AIProvider | null {
   }
   if (name === "gemini") {
     const key = process.env.GEMINI_API_KEY?.trim();
-    return key ? new GeminiProvider(key, process.env.GEMINI_MODEL?.trim() || "gemini-2.0-flash") : null;
+    const thinking = process.env.GEMINI_THINKING_LEVEL;
+    return key
+      ? new GeminiProvider(key, process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash", thinking === undefined ? "low" : thinking.trim() || null)
+      : null;
   }
   if (name === "mock" && process.env.NODE_ENV !== "production") return new MockProvider();
   return null;

@@ -58,7 +58,7 @@ export function Markdown({ text, sources }: { text: string; sources: ChatSource[
 }
 
 function inline(text: string, byRef: Map<string, ChatSource & { n: number }>): ReactNode[] {
-  return text.split(/(\*\*[^*]+\*\*|\[K\d+\](?:\s*,?\s*\[K\d+\])*)/g).map((part, i) => {
+  return text.split(/(\*\*[^*]+\*\*|\[K\d+(?:\s*[,;]\s*K\d+)*\](?:\s*,?\s*\[K\d+(?:\s*[,;]\s*K\d+)*\])*)/g).map((part, i) => {
     if (/^\*\*[^*]+\*\*$/.test(part)) return <strong key={i}>{part.slice(2, -2)}</strong>;
     if (/^\[K\d+\]/.test(part)) {
       const refs = [...part.matchAll(/K\d+/g)].map((m) => byRef.get(m[0])).filter((s) => s !== undefined);

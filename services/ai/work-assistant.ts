@@ -6,7 +6,8 @@ import { assistantAnswerSchema } from "@/lib/validations/ai";
 import { dayKey } from "@/lib/utils/dates";
 import type { Actor } from "@/services/company.service";
 import { runAI } from "./ai.service";
-import { retrieveContext, type Source } from "./context";
+import { normalizeCitations } from "./citations";
+import { retrieveContext, SOURCE_TYPE_LABELS, type Source } from "./context";
 import { buildUserMessage } from "./payload";
 
 /**
@@ -60,7 +61,7 @@ export async function sendMessage(actor: Actor, input: { conversationId?: string
     : [];
 
   const context = await retrieveContext(actor, input.message, now);
-  const records = context.records.map(({ ref, type, title, date, data }) => ({ ref, type, title, date, ...data }));
+  const records = context.records.map(({ ref, type, title, date, data }) => ({ ref, tur: SOURCE_TYPE_LABELS[type], title, date, ...data }));
 
   const res = await runAI(actor, {
     operation: "ASSISTANT_CHAT",
@@ -85,7 +86,8 @@ export async function sendMessage(actor: Actor, input: { conversationId?: string
 
   // Yalnızca gerçekten bağlamda gönderilen kayıtlar kaynak olarak kabul edilir (uydurma referanslar atılır).
   const byRef = new Map(context.records.map((r) => [r.ref, r]));
-  const cited = new Set([...res.data.sources, ...[...(res.data.answer ?? "").matchAll(/\[(K\d+)\]/g)].map((m) => m[1])]);
+  const normalized = normalizeCitations(res.data.answer ?? "", new Set(byRef.keys()));
+  const cited = new Set([...res.data.sources, ...normalized.cited]);
   const sources: StoredSource[] = [...cited]
     .map((ref) => byRef.get(ref))
     .filter((r) => r !== undefined)
@@ -106,7 +108,7 @@ export async function sendMessage(actor: Actor, input: { conversationId?: string
       data: {
         conversationId,
         role: "ASSISTANT",
-        content: res.data.answer!,
+        content: normalized.text,
         sources: sources as unknown as Prisma.InputJsonValue,
         usageLogId: res.usageLogId,
         createdAt: new Date(now.getTime() + 1),

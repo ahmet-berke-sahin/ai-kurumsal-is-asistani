@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { assistantAnswerSchema, workAnalysisSchema } from "@/lib/validations/ai";
 import { reportRequestSchema } from "@/lib/validations/report";
+import { normalizeCitations } from "@/services/ai/citations";
 import { detectRange, keywords } from "@/services/ai/context";
 import { parseModelJson } from "@/services/ai/payload";
 import { withRetry } from "@/services/ai/retry";
@@ -8,6 +9,19 @@ import { errorFromStatus, parseRetryAfter, ProviderError } from "@/services/ai/t
 
 const NOW = new Date("2026-12-16T09:00:00Z"); // Çarşamba, İstanbul 12:00
 const noSleep = async () => {};
+
+describe("Kaynak referansları", () => {
+  const valid = new Set(["K1", "K2", "K3"]);
+  it("virgüllü ve noktalı virgüllü grupları tek tek referansa çevirir", () => {
+    expect(normalizeCitations("Bitti [K1, K2] ve [K3; K1].", valid)).toEqual({ text: "Bitti [K1][K2] ve [K3][K1].", cited: ["K1", "K2", "K3"] });
+  });
+  it("uydurma referansları siler, tamamen geçersiz parantezi kaldırır", () => {
+    expect(normalizeCitations("A [K9]. B [K2, K9].", valid)).toEqual({ text: "A. B [K2].", cited: ["K2"] });
+  });
+  it("referans olmayan köşeli parantezlere dokunmaz", () => {
+    expect(normalizeCitations("Liste [taslak] ve [K1]", valid).text).toBe("Liste [taslak] ve [K1]");
+  });
+});
 
 describe("Türkçe tarih ifadeleri", () => {
   it("bu hafta / geçen hafta Pazartesi'den başlar (İstanbul)", () => {
