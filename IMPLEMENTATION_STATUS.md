@@ -1,16 +1,77 @@
 # Uygulama Durumu
 
-Son güncelleme: 15 Aralık 2026 (Aşama 3) · Geçici ürün adı: **Project AI Assistant**
+Son güncelleme: 16 Aralık 2026 (Aşama 4) · Geçici ürün adı: **Project AI Assistant**
 
 | Aşama | Kapsam | Durum |
 | --- | --- | --- |
 | 1 | Temel altyapı | ✅ Tamamlandı |
 | 2 | Profesyonel arayüz (sidebar, dashboard, ayarlar) | ✅ Tamamlandı |
 | 3 | İş yönetimi (iş kayıtları, görevler, projeler, toplantılar, notlar) | ✅ Tamamlandı |
-| 4 | Yapay zekâ (OpenAI + Gemini, analiz, asistan, raporlama) | ⏳ Sıradaki |
-| 5 | Şirket yönetimi (admin paneli) | ⬜ |
+| 4 | Yapay zekâ (OpenAI + Gemini, analiz, asistan, raporlama) | ✅ Tamamlandı (sağlayıcılar canlı test edilmedi) |
+| 5 | Şirket yönetimi (admin paneli) | ⏳ Sıradaki |
 | 6 | AI maliyet yönetimi | ⬜ |
 | 7 | Son dokunuşlar (PDF, bildirimler, testler, production) | ⬜ |
+
+---
+
+## Aşama 4 — Yapay zekâ ✅
+
+> **Önemli:** `.env` dosyasında `OPENAI_API_KEY` ve `GEMINI_API_KEY` boş. OpenAI ve Gemini adaptörleri yazıldı ama **canlı olarak test edilmedi**. Gerçek bir anahtar eklendiğinde ilk denemede istek biçimi ve model adları doğrulanmalı.
+
+### Tamamlananlar
+
+**AI altyapısı** (`services/ai/`, ayrıntı: ARCHITECTURE.md §9)
+- Ortak `AIProvider` arayüzü; OpenAI ve Gemini için ayrı adaptörler (SDK yok, `fetch`); `AI_PROVIDER` ile seçim
+- Geliştirme/test için açıkça "Demo yanıt" etiketli demo sağlayıcı (`AI_PROVIDER=mock`, production'da kapalı)
+- `runAI()`: yetki → şirket AI ayarı → kullanıcı günlük istek/token limiti → aylık bütçe → önbellek → yeniden deneme → Zod doğrulama → kullanım kaydı
+- 429/503/zaman aşımında exponential backoff + jitter (en fazla 3 deneme, Retry-After'a uyum); kota/ödeme/anahtar hatalarında tekrar yok
+- Gerçek token metrikleri + tablodaki fiyatlardan tahmini maliyet (`AIModelPrice`, kodda sabit fiyat yok; seed örnek fiyat ekler)
+- AI çalışmadığında uygulamanın geri kalanı etkilenmez; kullanıcıya anlaşılır Türkçe mesaj
+
+**İş kaydı analizi (WORK ANALYZER)**
+- Yeni iş kaydında "AI ile analiz et": başlık, özet, proje, kategori, öncelik, tamamlanan/bekleyen işler, görev önerileri, tarihler, toplantı bilgileri
+- Öneriler önce gösterilir; "Forma uygula" ile forma kopyalanır, kullanıcı düzenler. Görevler tek tek işaretlenir ve yalnızca kayıt kaydedilirken oluşturulur
+- Proje kimliği modelden alınmaz, kullanıcının görebildiği projelerle sunucuda eşleştirilir. Aynı metin tekrar analiz edilmez (önbellek)
+
+**AI asistanı (WORK ASSISTANT)** — `/asistan`
+- Sohbet arayüzü, örnek sorular, geçmiş sohbetler (aç/sil), yeni sohbet
+- Bağlam, kullanıcının erişebildiği kayıtlardan seçilir; Türkçe tarih ifadeleri ve proje adları anlaşılır
+- Cevaplarda numaralı kaynaklar (iş kaydı, görev, toplantı, not, proje) ve bağlantılar; uydurma referanslar atılır
+- Güvenli markdown gösterimi (HTML enjekte edilmez). Sohbetler yalnızca sahibine görünür
+
+**Raporlar (REPORT GENERATOR)** — `/raporlar`
+- Günlük, haftalık, aylık, tamamlanan işler, bekleyen görevler ve proje raporları; tarih aralığı seçimi (en fazla 92 gün)
+- Gerçek veriler: özet kartları, günlük dağılım grafiği, proje/üye dağılımı, görev, iş kaydı ve toplantı listeleri
+- AI yorumu isteğe bağlıdır; ayrı, "AI tarafından yazıldı" etiketli bölümde gösterilir ve ayrı saklanır
+
+**Diğer**
+- Toplantı detayında "AI ile özetle": özet kaydedilir; karar ve görev önerileri yalnızca işaretlenirse eklenir (kararlar yalnızca düzenleyen için)
+- Dashboard'da günlük değerlendirme: istenince üretilir, gün boyunca önbellekten gösterilir (sayfa açılışında AI çağrılmaz)
+- Menüde AI Asistanı ve Raporlar etkinleştirildi
+
+**Testlerin yakaladığı hata:** Zod 4'te `z.unknown().transform()` alanları eksik anahtarı reddediyordu; gerçek bir model alan atladığında tüm analiz geçersiz sayılacaktı. Alanlar `.optional()` ile başlayacak şekilde düzeltildi.
+
+### Doğrulama
+
+| Kontrol | Sonuç |
+| --- | --- |
+| `npm run typecheck` | ✅ Hatasız |
+| `npm run lint` | ✅ Hatasız |
+| `npm run build` | ✅ Başarılı |
+| `npm test` | ✅ 117/117 test geçti (13 dosya) |
+| Tarayıcıda (demo sağlayıcıyla, çalışan rolü) | ✅ Asistan sohbeti ve kaynaklar, iş kaydı analizi → forma uygulama → onaylı görevle kayıt, rapor oluşturma ve AI yorumu, toplantı özeti, günlük değerlendirme; anahtar yokken "yapılandırılmadı" uyarısı ve kapalı giriş |
+| Gerçek OpenAI / Gemini | ⚠️ Test edilmedi (API anahtarı yok) |
+
+Yeni test dosyaları:
+- `tests/integration/ai.test.ts` (19 senaryo): yapılandırılmamış sağlayıcı, AI kapalı, günlük limit, aylık bütçe, maliyet hesabı, yeniden deneme, kota hatası, geçersiz JSON, önbellek, proje eşleştirme, çıktı kırpma, onaylı görev oluşturma, asistan bağlam izolasyonu (başkasının iş kaydı/özel notu/toplantısı girmez), uydurma kaynak filtresi, rapor gizliliği
+- `tests/unit/ai.test.ts` (12 senaryo): Türkçe tarih aralıkları, retry/jitter/Retry-After, HTTP hata sınıflandırması, çıktı şemaları, rapor isteği doğrulaması
+
+### Bilinen sınırlamalar
+
+- Sağlayıcılar canlı test edilmedi; demo sağlayıcı gerçek dil anlama yapmaz (basit kurallar).
+- Asistan bağlam seçimi anahtar kelime ve kurallara dayanır (vektör arama yok); çok genel sorularda ilgili kayıt kaçabilir.
+- Cevaplar akış (streaming) olmadan tek seferde gelir.
+- Bütçe uyarı bildirimi ve kullanım/maliyet ekranları Aşama 6'da; çalışan ve şirket raporları Aşama 5'te; PDF dışa aktarma Aşama 7'de.
 
 ---
 
@@ -210,19 +271,18 @@ Test dosyaları:
 
 ---
 
-## Sıradaki: Aşama 4 — Yapay zekâ
+## Sıradaki: Aşama 5 — Şirket yönetimi
 
-- Sağlayıcıdan bağımsız AI servisi (OpenAI + Gemini, `AI_PROVIDER` ile seçim), retry/backoff, kullanım kaydı
-- İş kaydı analizi: metinden özet, tamamlanan/bekleyen işler, görev önerileri (Zod ile doğrulanmış çıktı, kullanıcı onayıyla kaydedilir)
-- AI asistanı: kullanıcının yetkili olduğu kayıtlar üzerinden kaynaklı cevap
-- Gerçek API anahtarı yoksa sağlayıcı "yapılandırılmadı" durumunu açıkça gösterir; canlı test yapılmadığı belirtilir
+- Admin paneli: şirket ayarları, ekip yönetimi (ekip oluşturma, lider atama)
+- Çalışan yönetimi ve rol/yetki ekranları (mevcut çalışanlar sayfasının genişletilmesi)
+- Çalışan ve şirket geneli raporlar (yetkiye göre, özel veriler hariç)
 
 ## Dış bağlantılar / API anahtarları
 
 | Gereksinim | Ne zaman | Durum |
 | --- | --- | --- |
-| `OPENAI_API_KEY` | Aşama 4 | Bekleniyor |
-| `GEMINI_API_KEY` | Aşama 4 | Bekleniyor |
+| `OPENAI_API_KEY` | Aşama 4 (kod hazır) | Bekleniyor — canlı test için gerekli |
+| `GEMINI_API_KEY` | Aşama 4 (kod hazır) | Bekleniyor — canlı test için gerekli |
 | Production PostgreSQL (`DATABASE_URL`) | Yayına alma | Gerekmiyor (yerel sunucu kullanılıyor) |
 
-Yapay zekâ entegrasyonu henüz yazılmadı ve canlı olarak test edilmedi.
+Yapay zekâ entegrasyonu yazıldı ancak gerçek API anahtarı olmadığı için canlı olarak test edilmedi.

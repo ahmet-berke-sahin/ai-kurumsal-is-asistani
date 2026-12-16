@@ -18,6 +18,9 @@ import { prisma } from "@/lib/db/prisma";
 import { can } from "@/lib/permissions/roles";
 import { requirePageContext } from "@/lib/tenant/page";
 import { greetingFor } from "@/lib/utils/dates";
+import { DailyInsight } from "@/components/dashboard/daily-insight";
+import { aiAccess } from "@/services/ai/access";
+import { cachedDailyInsight } from "@/services/ai/daily-insight";
 import { getDashboard, type DashboardData } from "@/services/dashboard.service";
 
 export const metadata: Metadata = { title: "Genel Bakış" };
@@ -29,6 +32,11 @@ const longDate = new Intl.DateTimeFormat("tr-TR", {
   year: "numeric",
   timeZone: appConfig.timeZone,
 });
+
+async function Insight({ ctx }: { ctx: Awaited<ReturnType<typeof requirePageContext>> }) {
+  const [ai, initial] = await Promise.all([aiAccess(ctx), cachedDailyInsight(ctx)]);
+  return <DailyInsight initial={initial} ai={ai} />;
+}
 
 export default function OverviewPage() {
   return (
@@ -74,6 +82,9 @@ async function Dashboard() {
         </Suspense>
       ) : (
         <>
+          <Suspense fallback={null}>
+            <Insight ctx={ctx} />
+          </Suspense>
           <StatCards stats={data.stats} />
 
           <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">

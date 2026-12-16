@@ -6,6 +6,7 @@ import { WorkLogsView } from "@/components/worklogs/worklogs-view";
 import { can } from "@/lib/permissions/roles";
 import { requirePageContext } from "@/lib/tenant/page";
 import { workLogListQuery } from "@/lib/validations/work";
+import { aiAccess } from "@/services/ai/access";
 import { memberOptions, projectOptions } from "@/services/project.service";
 import { listWorkLogs, workLogCategories } from "@/services/worklog.service";
 
@@ -28,16 +29,18 @@ async function WorkLogs({ searchParams }: { searchParams: PageProps<"/is-kayitla
   const ctx = await requirePageContext();
   const sp = await searchParams;
   const parsed = workLogListQuery.safeParse({ projectId: str(sp.proje), from: str(sp.baslangic), to: str(sp.bitis), q: str(sp.ara) });
-  const [logs, projects, members, categories] = await Promise.all([
+  const [logs, projects, members, categories, ai] = await Promise.all([
     listWorkLogs(ctx, parsed.success ? parsed.data : {}),
     projectOptions(ctx),
     memberOptions(ctx),
     workLogCategories(ctx),
+    aiAccess(ctx),
   ]);
   return (
     <WorkLogsView
       logs={logs}
       categories={categories}
+      ai={ai}
       taskCtx={{ currentUserId: ctx.userId, canAssign: can(ctx.role, "task:assign"), members, projects }}
     />
   );

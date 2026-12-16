@@ -56,6 +56,15 @@ export async function visibleTaskWhere(actor: Actor, db: Db = prisma): Promise<P
   };
 }
 
+/** Notlar: PRIVATE yalnızca yazarına (ADMIN dahil kimseye açılmaz), COMPANY tüm üyelere. */
+export function readableNoteWhere(actor: Actor): Prisma.NoteWhereInput {
+  return {
+    companyId: actor.companyId,
+    deletedAt: null,
+    OR: [{ authorId: actor.userId }, { visibility: "COMPANY" }],
+  };
+}
+
 export function visibleMeetingWhere(actor: Actor): Prisma.MeetingWhereInput {
   const base = { companyId: actor.companyId, deletedAt: null };
   if (can(actor.role, "project:read-all")) return base;

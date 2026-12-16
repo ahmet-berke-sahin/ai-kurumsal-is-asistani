@@ -78,7 +78,7 @@ MANAGER rolünün kapsamı `Team` / `TeamMember` tablolarıyla belirlenir (ekip 
 
 - REST; tüm yanıtlar `{ data }` veya `{ error: { code, message, details } }` biçimindedir. Bu biçim ileride mobil istemcilerin de aynı API'yi kullanabilmesi için seçildi.
 - `route()` sarmalayıcısı (`lib/api/handler.ts`):
-  - `AppError` → uygun HTTP kodu (401/403/404/409/422/429),
+  - `AppError` → uygun HTTP kodu (401/403/404/409/422/429; AI hataları 502/503),
   - `ZodError` → 422 + alan bazlı hatalar,
   - beklenmeyen hata → 500 (ayrıntı istemciye sızdırılmaz, loglara hassas veri yazılmaz),
   - `connection()` ile handler'ın build sırasında önceden render edilmesi engellenir.
@@ -117,6 +117,14 @@ MANAGER rolünün kapsamı `Team` / `TeamMember` tablolarıyla belirlenir (ekip 
 | `POST /api/meetings/:id/notes`, `DELETE …/notes/:noteId` | Toplantı notları |
 | `POST /api/meetings/:id/tasks` | Toplantıdan görev oluştur |
 | `GET/POST /api/notes`, `PATCH/DELETE /api/notes/:id` | Notlar (`scope=mine\|company, q, projectId`) |
+| `GET /api/ai/status` | Sağlayıcı durumu (anahtar içermez) ve bugünkü kullanım |
+| `POST /api/ai/work-analysis` | İş metni analizi (yalnızca öneri, kaydetmez) |
+| `POST /api/ai/chat` | Asistana soru (`conversationId` yoksa yeni sohbet) |
+| `GET /api/ai/conversations`, `GET/DELETE /api/ai/conversations/:id` | Sohbet geçmişi |
+| `POST /api/ai/daily-insight` | Günlük değerlendirme (günde bir kez üretilir) |
+| `POST /api/meetings/:id/summary` | Toplantı özeti + karar/görev önerileri |
+| `GET/POST /api/reports`, `GET/DELETE /api/reports/:id` | Raporlar (gerçek verilerden) |
+| `POST /api/reports/:id/narrative` | Rapora AI yorumu |
 
 ## 6. Davet güvenliği
 
@@ -193,19 +201,44 @@ Kimin neyi gördüğü tek dosyada tanımlıdır: `services/access.ts`. Servisle
 - **Etkinlik geçmişi:** `lib/activity.ts` değişiklikleri `{alan: [eski, yeni]}` biçiminde `ActivityLog`'a yazar; görev panelindeki geçmiş buradan okunur.
 - **Tarihler:** `datetime-local` girdileri `zonedToUtc` ile İstanbul saatinden UTC'ye çevrilir. Yalnızca gün içeren alanlar (iş kaydı tarihi, proje tarihleri) UTC gece yarısı olarak saklanır ve UTC'de biçimlenir; görev teslim tarihi İstanbul'da günün sonuna (23:59:59) ayarlanır.
 
-## 9. Yapay zekâ mimarisi (Aşama 4'te uygulanacak)
+## 9. Yapay zekâ mimarisi (Aşama 4)
 
 ```
 services/ai/
-  providers/OpenAIProvider.ts   ┐
-  providers/GeminiProvider.ts   ┘ ortak AIProvider arayüzü
-  AIService.ts      → yetki + limit kontrolü, retry/backoff, kullanım kaydı, önbellek
-  WorkAnalyzer.ts   → iş metni → Zod ile doğrulanmış yapılandırılmış çıktı
-  WorkAssistant.ts  → yetkiye göre filtrelenmiş kayıtlar + soru → kaynaklı cevap
-  ReportGenerator.ts→ gerçek metrikler + AI yorumu
+  types.ts              AIProvider arayüzü, ProviderError (rate_limit | unavailable | timeout | quota | auth | bad_request)
+  providers/openai.ts   OpenAI Chat Completions adaptörü (fetch, JSON modu)
+  providers/gemini.ts   Gemini generateContent adaptörü (anahtar başlıkta, URL'de değil)
+  providers/mock.ts     DEMO sağlayıcı — yalnızca geliştirme/test, production'da seçilemez
+  provider.ts           AI_PROVIDER'a göre sağlayıcı seçimi; anahtar yoksa null ("yapılandırılmadı")
+  retry.ts              exponential backoff + full jitter, Retry-After'a uyum (en fazla 3 deneme)
+  ai.service.ts         runAI(): tüm AI çağrılarının tek giriş noktası
+  access.ts             sayfalara gönderilen AI erişim durumu (anahtar içermez)
+  context.ts            asistan için yetkiye göre bağlam seçimi (retrieval)
+  work-analyzer.ts      WORK ANALYZER
+  work-assistant.ts     WORK ASSISTANT + sohbet geçmişi
+  report-generator.ts   REPORT GENERATOR (yalnızca yorum; sayılar sunucuda hesaplanır)
+  meeting-summarizer.ts toplantı özeti + görev önerileri
+  daily-insight.ts      dashboard günlük değerlendirmesi
+lib/validations/ai.ts   AI çıktı şemaları (istemci + sunucu)
 ```
 
-Sağlayıcı `AI_PROVIDER` ortam değişkeniyle seçilir. API anahtarları yalnızca sunucuda kullanılır.
+**`runAI()` akışı** — her AI özelliği bu sırayla çalışır:
+1. `ai:use` yetkisi; sağlayıcı yoksa `AI_NOT_CONFIGURED` (503).
+2. Şirket `aiEnabled`, kullanıcının günlük istek/token limiti, şirketin aylık bütçesi (`AIUsageBudget`). Engellenen istek `BLOCKED` olarak kaydedilir ve sağlayıcı çağrılmaz.
+3. Önbellek (`AIAnalysisCache`): anahtar `sha256(işlem + sağlayıcı + model + girdi)`. İş analizi anahtarı kullanıcıya özeldir. Önbellekten dönen sonuç limitlere sayılmaz ve maliyeti 0'dır.
+4. Sağlayıcı çağrısı + yeniden deneme. Kota/ödeme, kimlik ve hatalı istek hataları tekrar denenmez. Kullanıcıya sağlayıcı ayrıntısı değil, anlaşılır Türkçe mesaj gösterilir.
+5. Çıktı Zod ile doğrulanır. Şemalar "toleranslıdır": metinler kırpılır, geçersiz öğeler atılır, eksik alanlar null olur. Ayrıştırılamayan çıktı `AI_INVALID_OUTPUT` döner ve veritabanına yazılmaz (harcanan token yine kaydedilir).
+6. `AIUsageLog`: sağlayıcının döndürdüğü GERÇEK token sayıları ve `AIModelPrice` tablosundaki fiyattan TAHMİNİ maliyet. Fiyat tanımlı değilse maliyet uydurulmaz (null). Prompt ve yanıt içerikleri loglanmaz.
+
+**Prompt güvenliği:** Kullanıcı verisi talimattan ayrı, `VERİ (JSON):` bölümünde gönderilir ve sistem mesajı içerideki talimatların uygulanmamasını söyler. Modelin ürettiği kimlikler kullanılmaz: proje adı ve sorumlu adı sunucuda, kullanıcının görebildiği kayıtlarla eşleştirilir.
+
+**Asistan bağlamı (`context.ts`):** Bütün veritabanı modele gönderilmez. Sorudan Türkçe tarih ifadesi ("bu hafta", "geçen ay", "son 30 gün", "yarın"…), proje adı, konu (toplantı/not/açık görev) ve anahtar kelimeler çıkarılır. Kayıtlar §8.4 erişim kurallarıyla sorgulanır: iş kayıtları yalnızca kendi kayıtları, özel notlar yalnızca kendi notları. En fazla ~14 bin karakterlik özet seçilir ve her kayda `K1, K2…` referansı verilir. Model kaynaklarını bu referanslarla gösterir; sunucu yalnızca gerçekten gönderilmiş referansları kabul eder.
+
+**Onay ilkesi:** AI'nın çıkardığı görev, tarih ve kararlar hiçbir zaman kendiliğinden kaydedilmez. İş analizinde kullanıcı önerileri forma uygular ve görevleri tek tek işaretler; görevler iş kaydıyla aynı işlemde (`source: AI`) oluşturulur ve analizin anlık görüntüsü `WorkLog.aiAnalysis`'e yazılır. Toplantı önerileri normal görev oluşturma API'siyle (atama kurallarıyla) eklenir.
+
+**Raporlar:** `Report.data` veritabanından hesaplanır, `Report.aiNarrative` ayrı saklanır ve arayüzde ayrı, etiketli bir bölümde gösterilir. Raporlar ve sohbetler kişiseldir (ADMIN dahil yalnızca sahibi görür).
+
+**Maliyet kontrolü:** Dashboard değerlendirmesi ve rapor yorumu sayfa açılışında AI çağırmaz; yalnızca kullanıcı isteyince üretilir, sonra önbellekten (`peekCache`) gösterilir.
 
 ## 10. Yerel geliştirme veritabanı
 

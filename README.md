@@ -75,6 +75,23 @@ npm run build   # production build
 npm run start   # production sunucusu
 ```
 
+## Yapay zekâ yapılandırması
+
+AI özellikleri (iş kaydı analizi, asistan, rapor yorumu, toplantı özeti, günlük değerlendirme) `.env` dosyasındaki sağlayıcıyla çalışır:
+
+| Değişken | Açıklama |
+| --- | --- |
+| `AI_PROVIDER` | `openai`, `gemini` veya `mock` |
+| `OPENAI_API_KEY` / `OPENAI_MODEL` | OpenAI anahtarı ve modeli (varsayılan `gpt-4o-mini`) |
+| `GEMINI_API_KEY` / `GEMINI_MODEL` | Gemini anahtarı ve modeli (varsayılan `gemini-2.0-flash`) |
+
+- Anahtar yoksa AI özellikleri "yapılandırılmadı" uyarısıyla devre dışı kalır; uygulamanın geri kalanı normal çalışır.
+- `AI_PROVIDER="mock"` yalnızca yerel geliştirme için **demo sağlayıcıyı** açar. Gerçek bir yapay zekâ değildir: basit kurallarla, "Demo yanıt" etiketli cevaplar üretir. Production'da seçilemez.
+- Ortam değişkenini değiştirdikten sonra dev sunucusunu yeniden başlatın.
+- Model fiyatları `ai_model_prices` tablosundadır (seed örnek değerler ekler). Gösterilen maliyetler bu fiyatlarla hesaplanan **tahminlerdir**, gerçek fatura değildir.
+
+> **Durum:** OpenAI ve Gemini adaptörleri yazıldı ancak gerçek API anahtarı olmadan **canlı olarak test edilmedi**. AI katmanı (limitler, yeniden deneme, önbellek, doğrulama, erişim kuralları) otomatik testlerde sahte sağlayıcılarla, arayüz akışları demo sağlayıcıyla doğrulandı.
+
 ## Demo hesapları (yalnızca yerel geliştirme)
 
 `npm run db:seed` komutu **Nova Teknoloji** demo şirketini oluşturur. Tüm hesapların parolası **`Demo1234!`**.

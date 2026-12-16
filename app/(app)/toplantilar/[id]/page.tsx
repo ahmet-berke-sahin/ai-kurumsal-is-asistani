@@ -4,7 +4,8 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ArrowLeft, CalendarClock, FolderKanban, MapPin, Pencil, UserRound } from "lucide-react";
 import { UserAvatar } from "@/components/layout/user-avatar";
-import { DeleteMeetingButton, MeetingDecisions, MeetingNotes, MeetingTasks } from "@/components/meetings/meeting-detail-client";
+import { DeleteMeetingButton, MeetingAISummary, MeetingDecisions, MeetingNotes, MeetingTasks } from "@/components/meetings/meeting-detail-client";
+import { aiAccess } from "@/services/ai/access";
 import { MeetingFormDialog } from "@/components/meetings/meeting-form-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -37,7 +38,7 @@ async function MeetingDetail({ params }: PageProps<"/toplantilar/[id]">) {
     if (err instanceof AppError && err.code === "NOT_FOUND") notFound();
     throw err;
   }
-  const [members, projects] = await Promise.all([memberOptions(ctx), projectOptions(ctx)]);
+  const [members, projects, ai] = await Promise.all([memberOptions(ctx), projectOptions(ctx), aiAccess(ctx)]);
   const { isPast } = meeting;
   const taskCtx = { currentUserId: ctx.userId, canAssign: can(ctx.role, "task:assign"), members, projects };
 
@@ -103,6 +104,20 @@ async function MeetingDetail({ params }: PageProps<"/toplantilar/[id]">) {
               <CardContent><p className="text-sm whitespace-pre-line">{meeting.description}</p></CardContent>
             </Card>
           )}
+          <Card className="gap-3">
+            <CardHeader><CardTitle className="text-sm">AI özeti</CardTitle></CardHeader>
+            <CardContent>
+              <MeetingAISummary
+                meetingId={meeting.id}
+                summary={meeting.aiSummary}
+                decisions={meeting.decisions}
+                canManage={meeting.canManage}
+                ctx={taskCtx}
+                projectId={meeting.project?.id ?? null}
+                ai={ai}
+              />
+            </CardContent>
+          </Card>
           <Card className="gap-3">
             <CardHeader><CardTitle className="text-sm">Alınan kararlar</CardTitle></CardHeader>
             <CardContent><MeetingDecisions meetingId={meeting.id} decisions={meeting.decisions} canManage={meeting.canManage} /></CardContent>

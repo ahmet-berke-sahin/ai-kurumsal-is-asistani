@@ -2,7 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { CheckCircle2, ListChecks, Loader2, Pencil, Plus, Send, Trash2 } from "lucide-react";
+import { CheckCircle2, ListChecks, Loader2, Pencil, Plus, Send, Sparkles, Trash2 } from "lucide-react";
+import { DemoBadge } from "@/components/ai/demo-badge";
+import type { AIAccess } from "@/components/ai/types";
+import { Checkbox } from "@/components/ui/checkbox";
+import { PRIORITY_LABELS } from "@/lib/labels";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { UserAvatar } from "@/components/layout/user-avatar";
@@ -222,5 +226,142 @@ export function DeleteMeetingButton({ meetingId, title }: { meetingId: string; t
         }
       }}
     />
+  );
+}
+
+type SummaryResult = {
+  summary: string;
+  decisions: string[];
+  suggestedTasks: { title: string; priority: string; dueDate: string | null; assigneeId: string | null }[];
+  demo: boolean;
+};
+
+/**
+ * AI toplantı özeti. Özet kaydedilir (katılımcıların zaten gördüğü içerikten üretilir);
+ * karar ve görev önerileri yalnızca kullanıcı işaretleyip onaylarsa eklenir.
+ */
+export function MeetingAISummary({
+  meetingId,
+  summary: initialSummary,
+  decisions,
+  canManage,
+  ctx,
+  projectId,
+  ai,
+}: {
+  meetingId: string;
+  summary: string | null;
+  decisions: string[];
+  canManage: boolean;
+  ctx: TaskContext;
+  projectId: string | null;
+  ai: AIAccess;
+}) {
+  const router = useRouter();
+  const [summary, setSummary] = useState(initialSummary);
+  const [result, setResult] = useState<SummaryResult | null>(null);
+  const [selTasks, setSelTasks] = useState<boolean[]>([]);
+  const [selDecisions, setSelDecisions] = useState<boolean[]>([]);
+  const [pending, setPending] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const members = new Map(ctx.members.map((m) => [m.id, m.name]));
+
+  async function generate() {
+    setPending(true);
+    try {
+      const res = await api<SummaryResult>(`/api/meetings/${meetingId}/summary`, { method: "POST" });
+      setSummary(res.summary);
+      setResult(res);
+      setSelTasks(res.suggestedTasks.map(() => false));
+      setSelDecisions(res.decisions.map(() => false));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Özet oluşturulamadı.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function applySelected() {
+    if (!result) return;
+    setSaving(true);
+    try {
+      const tasks = result.suggestedTasks.filter((_, i) => selTasks[i]);
+      for (const t of tasks) {
+        // Başkasına atama yetkisi yoksa görev kişinin kendisine atanır (sunucu da bunu zorunlu kılar).
+        const assigneeId = t.assigneeId && (ctx.canAssign || t.assigneeId === ctx.currentUserId) ? t.assigneeId : null;
+        await api(`/api/meetings/${meetingId}/tasks`, {
+          body: { title: t.title, priority: t.priority, dueDate: t.dueDate ?? null, assigneeId, projectId, status: "TODO" },
+        });
+      }
+      const newDecisions = result.decisions.filter((_, i) => selDecisions[i]);
+      if (canManage && newDecisions.length) {
+        await api(`/api/meetings/${meetingId}`, { method: "PATCH", body: { decisions: [...decisions, ...newDecisions] } });
+      }
+      toast.success(`${tasks.length} görev${newDecisions.length ? ` ve ${newDecisions.length} karar` : ""} eklendi.`);
+      setResult(null);
+      router.refresh();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Öneriler eklenemedi.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const selectedCount = selTasks.filter(Boolean).length + (canManage ? selDecisions.filter(Boolean).length : 0);
+
+  return (
+    <div className="grid gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-xs text-muted-foreground">Yapay zekâ tarafından yazıldı</span>
+        {result?.demo && <DemoBadge />}
+        <Button size="sm" variant={summary ? "ghost" : "outline"} className="ml-auto" onClick={generate} disabled={!ai.available || pending || saving}>
+          {pending ? <Loader2 className="animate-spin" /> : <Sparkles />}
+          {summary ? "Yeniden özetle" : "AI ile özetle"}
+        </Button>
+      </div>
+      {summary ? (
+        <p className="text-sm whitespace-pre-line">{summary}</p>
+      ) : (
+        <p className="text-sm text-muted-foreground">{ai.available ? "Notlar ve kararlardan özet ile görev önerileri çıkarın." : ai.reason}</p>
+      )}
+      {result && (result.suggestedTasks.length > 0 || (canManage && result.decisions.length > 0)) && (
+        <div className="grid gap-3 rounded-lg border bg-muted/40 p-3">
+          <p className="text-xs text-muted-foreground">Öneriler siz onaylamadan eklenmez. Eklemek istediklerinizi işaretleyin.</p>
+          {canManage && result.decisions.length > 0 && (
+            <fieldset className="grid gap-1.5">
+              <legend className="mb-1 text-xs font-medium">Önerilen kararlar</legend>
+              {result.decisions.map((d, i) => (
+                <label key={i} className="flex items-start gap-2 text-sm">
+                  <Checkbox checked={selDecisions[i]} onCheckedChange={(v) => setSelDecisions((s) => s.map((x, j) => (j === i ? v === true : x)))} className="mt-0.5" />
+                  {d}
+                </label>
+              ))}
+            </fieldset>
+          )}
+          {result.suggestedTasks.length > 0 && (
+            <fieldset className="grid gap-1.5">
+              <legend className="mb-1 text-xs font-medium">Önerilen görevler</legend>
+              {result.suggestedTasks.map((t, i) => (
+                <label key={i} className="flex items-start gap-2 text-sm">
+                  <Checkbox checked={selTasks[i]} onCheckedChange={(v) => setSelTasks((s) => s.map((x, j) => (j === i ? v === true : x)))} className="mt-0.5" />
+                  <span>
+                    {t.title}
+                    <span className="block text-xs text-muted-foreground">
+                      {PRIORITY_LABELS[t.priority as keyof typeof PRIORITY_LABELS] ?? t.priority}
+                      {t.assigneeId && members.get(t.assigneeId) && ` · ${members.get(t.assigneeId)}`}
+                      {t.dueDate && ` · ${t.dueDate}`}
+                    </span>
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+          )}
+          <Button size="sm" className="justify-self-start" onClick={applySelected} disabled={saving || selectedCount === 0}>
+            {saving && <Loader2 className="animate-spin" />}
+            Seçilenleri ekle ({selectedCount})
+          </Button>
+        </div>
+      )}
+    </div>
   );
 }

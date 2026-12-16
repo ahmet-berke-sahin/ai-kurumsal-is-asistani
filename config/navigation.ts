@@ -50,8 +50,8 @@ export const NAVIGATION: NavGroup[] = [
   {
     label: "Yapay zekâ",
     items: [
-      { title: "AI Asistanı", href: "/asistan", icon: Bot, available: false, stage: 4 },
-      { title: "Raporlar", href: "/raporlar", icon: BarChart3, available: false, stage: 4 },
+      { title: "AI Asistanı", href: "/asistan", icon: Bot, available: true },
+      { title: "Raporlar", href: "/raporlar", icon: BarChart3, available: true, permission: "report:own" },
     ],
   },
   {

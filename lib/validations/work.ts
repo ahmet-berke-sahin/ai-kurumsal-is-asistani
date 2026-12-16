@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { workLogAiSchema } from "./ai";
 
 /**
  * İş yönetimi modülleri için doğrulama şemaları.
@@ -136,10 +137,12 @@ export const workLogSchema = z.object({
   priority: priorityField.nullable().optional(),
   completedItems: lines("Tamamlanan iş").default([]),
   pendingItems: lines("Bekleyen iş").default([]),
+  /** Yalnızca oluştururken: kullanıcının onayladığı AI analizi ve görevler. */
+  ai: workLogAiSchema,
 });
 export type WorkLogInput = z.infer<typeof workLogSchema>;
 
-export const workLogUpdateSchema = workLogSchema.partial();
+export const workLogUpdateSchema = workLogSchema.omit({ ai: true }).partial();
 export type WorkLogUpdateInput = z.infer<typeof workLogUpdateSchema>;
 
 export const workLogListQuery = z.object({

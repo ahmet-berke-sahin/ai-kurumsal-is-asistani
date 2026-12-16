@@ -2,7 +2,7 @@ import type { Prisma } from "@/lib/generated/prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { Errors } from "@/lib/errors";
 import type { NoteInput, NoteUpdateInput } from "@/lib/validations/work";
-import { assertVisibleProject } from "@/services/access";
+import { assertVisibleProject, readableNoteWhere } from "@/services/access";
 import type { Actor } from "@/services/company.service";
 
 /**
@@ -27,13 +27,7 @@ const select = {
 
 export type NoteDTO = Prisma.NoteGetPayload<{ select: typeof select }>;
 
-function readableWhere(actor: Actor): Prisma.NoteWhereInput {
-  return {
-    companyId: actor.companyId,
-    deletedAt: null,
-    OR: [{ authorId: actor.userId }, { visibility: "COMPANY" }],
-  };
-}
+const readableWhere = readableNoteWhere;
 
 export async function listNotes(actor: Actor, filter: { scope?: "mine" | "company"; q?: string; projectId?: string } = {}) {
   return prisma.note.findMany({
@@ -54,7 +48,7 @@ export async function listNotes(actor: Actor, filter: { scope?: "mine" | "compan
 }
 
 async function assertAuthor(actor: Actor, id: string) {
-  const note = await prisma.note.findFirst({ where: { id, ...readableWhere(actor) }, select: { authorId: true } });
+  const note = await prisma.note.findFirst({ where: { AND: [{ id }, readableWhere(actor)] }, select: { authorId: true } });
   // Başkasının özel notu "yok" gibi davranır (varlığı sızdırılmaz).
   if (!note) throw Errors.notFound("Not");
   if (note.authorId !== actor.userId) throw Errors.forbidden("Yalnızca kendi notlarınızı düzenleyebilirsiniz.");

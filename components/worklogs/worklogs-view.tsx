@@ -4,6 +4,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { CheckCircle2, CircleDashed, ClipboardList, ListPlus, Loader2, MoreHorizontal, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import type { AIAccess } from "@/components/ai/types";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { TaskFormDialog } from "@/components/tasks/task-form-dialog";
 import type { TaskContext } from "@/components/tasks/types";
@@ -22,7 +23,7 @@ import { fmt } from "@/lib/format";
 
 type Log = WorkLogFormValues & { summary: string | null; createdAt: Date | string; _count: { tasks: number } };
 
-export function WorkLogsView({ logs, taskCtx, categories }: { logs: Log[]; taskCtx: TaskContext; categories: string[] }) {
+export function WorkLogsView({ logs, taskCtx, categories, ai }: { logs: Log[]; taskCtx: TaskContext; categories: string[]; ai: AIAccess }) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -52,7 +53,7 @@ export function WorkLogsView({ logs, taskCtx, categories }: { logs: Log[]; taskC
 
   const filtersActive = ["proje", "baslangic", "bitis", "ara"].some((k) => params.get(k));
   const createButton = (
-    <WorkLogDialog projects={taskCtx.projects} categories={categories} trigger={<Button><Plus />Yeni iş kaydı</Button>} />
+    <WorkLogDialog projects={taskCtx.projects} categories={categories} ai={ai} trigger={<Button><Plus />Yeni iş kaydı</Button>} />
   );
 
   return (

@@ -59,8 +59,30 @@ async function upsertUser(u: (typeof DEMO_USERS)[number], passwordHash: string) 
   return id;
 }
 
+/**
+ * Başlangıç model fiyatları (USD / 1M token). Kodda sabit değildir; tabloda tutulur ve
+ * yeni bir effectiveFrom satırı eklenerek güncellenir. Değerler örnektir: güncel fiyatı
+ * sağlayıcının fiyat sayfasından doğrulayın. Bu fiyatlarla hesaplanan maliyet TAHMİNİDİR.
+ */
+const MODEL_PRICES = [
+  { provider: "openai", model: "gpt-4o-mini", input: "0.15", output: "0.60" },
+  { provider: "gemini", model: "gemini-2.0-flash", input: "0.10", output: "0.40" },
+];
+const PRICES_EFFECTIVE_FROM = new Date("2026-01-01T00:00:00Z");
+
+async function seedModelPrices() {
+  for (const p of MODEL_PRICES) {
+    await prisma.aIModelPrice.upsert({
+      where: { provider_model_effectiveFrom: { provider: p.provider, model: p.model, effectiveFrom: PRICES_EFFECTIVE_FROM } },
+      create: { provider: p.provider, model: p.model, inputPricePer1MUsd: p.input, outputPricePer1MUsd: p.output, effectiveFrom: PRICES_EFFECTIVE_FROM },
+      update: {},
+    });
+  }
+}
+
 async function main() {
   console.log("Demo verileri oluşturuluyor...");
+  await seedModelPrices();
 
   await prisma.company.deleteMany({ where: { slug: DEMO_SLUG, isDemo: true } });
 
