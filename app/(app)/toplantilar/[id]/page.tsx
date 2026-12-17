@@ -58,8 +58,11 @@ async function MeetingDetail({ params }: PageProps<"/toplantilar/[id]">) {
             <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
               <span className="inline-flex items-center gap-1.5">
                 <CalendarClock className="size-4" />
-                <span className="first-letter:uppercase">{fmt.weekday(meeting.startsAt)}</span>, {fmt.time(meeting.startsAt)}
-                {meeting.endsAt && `–${fmt.time(meeting.endsAt)}`}
+                {/* Tek metin öğesi: flex boşluğu virgülün önüne girmesin. */}
+                <span>
+                  {fmt.weekday(meeting.startsAt)}, {fmt.time(meeting.startsAt)}
+                  {meeting.endsAt && `–${fmt.time(meeting.endsAt)}`}
+                </span>
               </span>
               {meeting.location && (
                 <span className="inline-flex items-center gap-1.5">

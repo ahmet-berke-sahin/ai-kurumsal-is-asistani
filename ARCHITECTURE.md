@@ -343,6 +343,10 @@ vercel.json                      derlemede migrate deploy, zamanlanmış görevl
 
 **Sıfırlama:** `seedDemo()` parola karmasını transaction dışında üretir, sonra tek transaction'da demo şirketini (slug + `isDemo`) siler ve yeniden kurar. Kullanıcılar silinmez, `upsert` ile ad/unvan/fotoğraf/parola varsayılana döner; böylece açık oturumlar geçerli kalır ve aktif şirket çözümlemesi yeni şirkete düşer. Örnek verinin tarihleri her çağrıda `now` değerinden hesaplanır (eskiden modül yüklendiği güne sabitti; uzun çalışan sunucuda bayatlardı). Gerçek şirketlere dokunulmaz. `publicDemo` iken demo şirketine `DEMO_AI_LIMITS` uygulanır; AI koruması günlük istek/token limitlerine dayanır, çünkü `gemini-3.5-flash` için fiyat tanımlı olmadığından aylık bütçe tahmini maliyet saymaz.
 
+**Denetim kaydı ve sıfırlama:** `AuditLog.company` ilişkisi `onDelete: SetNull`'dır (gerçek bir şirket silinse de denetim izi kalır). Bu yüzden `seedDemo()` şirketi silmeden önce demo şirketinin kayıtlarını, kullanıcıları güncelledikten sonra da demo hesaplarına ait sahipsiz kayıtları siler. Ardından uygulamanın gerçek işlemlerde yazdığı metadata biçimiyle geçmiş tarihli bir yönetim geçmişi yazar; denetim ekranı demoda boş görünmez. Örnek verinin gün farkları iş günüdür (`businessToCalendar`); 0 her zaman bugündür.
+
+**Gizli anahtar:** `lib/auth/secret.ts`, production çalışma zamanında `BETTER_AUTH_SECRET` eksik, 32 karakterden kısa veya `.env.example` yer tutucusuysa açılışı durdurur; `next build` aşamasında ve geliştirme/test ortamında engellemez.
+
 **Migration bağlantısı:** `prisma.config.ts` migration'lar için `DIRECT_URL`, yoksa `DATABASE_URL` kullanır (Neon'un havuzlu bağlantısı migration kilitleriyle uyumsuzdur). Uygulama her zaman `DATABASE_URL` kullanır.
 
 ## 10. Yerel geliştirme veritabanı
@@ -356,4 +360,4 @@ Sistemde PostgreSQL kurulu olmayabileceği için `scripts/db-dev.ts`, `@embedded
 - `C` yerel ayarı nedeniyle veritabanı düzeyindeki metin sıralaması Türkçe alfabeye göre değildir; arama `lib/search.ts` varyantlarıyla telafi edilir. Production'da `tr-TR` ICU collation önerilir.
 - Şirket logosu ve profil fotoğrafları veritabanında data URL olarak saklanır; ölçeklenince nesne depolamaya taşınmalıdır.
 - Hatırlatmalar yalnızca uygulama içidir (e-posta/push yok).
-- `npm audit`, Prisma 7'nin bağımlılığı `effect` paketinde 3 yüksek önemli uyarı gösterir; önerilen düzeltme Prisma'yı 6'ya düşürdüğü için uygulanmadı.
+- `npm audit` temiz (0 zafiyet). Prisma 7 `effect` paketinin açıklı 3.20.0 sürümüne sabitliyordu; `package.json` içindeki `overrides` ile aynı ana sürümün düzeltilmiş 3.22.6 sürümü kullanılır (Prisma'yı 6'ya düşüren otomatik düzeltme uygulanmadı). Prisma bağımlılığını güncellediğinde bu satır kaldırılabilir.

@@ -16,8 +16,22 @@ type Users = { selin: string; mert: string; burak: string; zeynep: string };
  */
 export async function seedWorkData(prisma: Prisma.TransactionClient, companyId: string, teamId: string, u: Users, now = new Date()) {
   const today = startOfDay(now);
-  /** Bugünden `days` gün sonra (negatifse önce), İstanbul saatiyle `hour:minute`. */
-  const at = (days: number, hour = 10, minute = 0) => new Date(addDays(today, days).getTime() + (hour * 60 + minute) * 60_000);
+  /**
+   * Örnek verideki gün farkları iş günüdür: toplantı, teslim ve iş kayıtları hafta sonuna düşmez.
+   * 0 her zaman bugündür (dashboard'daki "bugün" göstergeleri için), sıfırlama hafta sonu yapılsa bile.
+   */
+  const isWeekend = (calendarDays: number) => [0, 6].includes(new Date(addDays(today, calendarDays).getTime() + 12 * 3_600_000).getUTCDay());
+  const businessToCalendar = (days: number) => {
+    let calendar = 0;
+    for (let left = Math.abs(days); left > 0; ) {
+      calendar += Math.sign(days);
+      if (!isWeekend(calendar)) left--;
+    }
+    return calendar;
+  };
+  /** Bugünden `days` iş günü sonra (negatifse önce), İstanbul saatiyle `hour:minute`. */
+  const at = (days: number, hour = 10, minute = 0) =>
+    new Date(addDays(today, businessToCalendar(days)).getTime() + (hour * 60 + minute) * 60_000);
   /** PostgreSQL DATE sütunları için takvim günü (UTC gece yarısı). */
   const dateOnly = (days: number) => new Date(`${at(days, 12).toISOString().slice(0, 10)}T00:00:00.000Z`);
   // ------------------------------------------------------------------ Projeler

@@ -2,6 +2,7 @@ import "server-only";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { nextCookies } from "better-auth/next-js";
+import { resolveAuthSecret } from "@/lib/auth/secret";
 import { prisma } from "@/lib/db/prisma";
 
 /**
@@ -40,7 +41,7 @@ const demoMode = process.env.DEMO_MODE === "true";
 
 export const auth = betterAuth({
   appName: process.env.NEXT_PUBLIC_APP_NAME ?? "Project AI Assistant",
-  secret: process.env.BETTER_AUTH_SECRET,
+  secret: resolveAuthSecret(),
   baseURL: process.env.BETTER_AUTH_URL,
   database: prismaAdapter(prisma, { provider: "postgresql" }),
 

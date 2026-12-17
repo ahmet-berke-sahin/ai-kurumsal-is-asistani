@@ -47,12 +47,22 @@ Amaç: CV'yi inceleyen kişinin kayıt olmadan uygulamayı gezip deneyebilmesi; 
 - Yerel veritabanı betiği düzgün kapanmamış sunucunun kurtarmasını bekler (20 sn → 3 dk)
 
 ### Doğrulama
-- `tsc`, ESLint: temiz · Testler: **200/200** (20 dosya; yeni `demo.test.ts`: 10 test)
+- `tsc`, ESLint: temiz · Testler: **204/204** (21 dosya; `demo.test.ts`: 12 test, `auth-secret.test.ts`: 2 test)
 - `DEMO_MODE=true` ile production derlemesi ve `next start`:
   - sıfırlama ucu: yanlış anahtar 401, doğru anahtar 200 (4 proje, 23 görev, 15 iş kaydı, 6 toplantı)
   - HTTP kayıt 400, `/api/auth/update-user` ve `/api/auth/change-password` 404
   - tarayıcıda üç rolle tek tıkla giriş; parola/profil 403, davet `DEMO_RESTRICTED`; görev oluşturma serbest (201)
   - kilitli sayfalar (profil, güvenlik, şirket ayarları, çalışanlar, yapay zekâ, başlangıç) 375 px genişlikte taşmasız
+
+### Son tarama (yayın öncesi kontrol)
+- `npm audit` 3 yüksek uyarı → **0**: `effect` paketi `overrides` ile düzeltilmiş 3.22.6 sürümüne yükseltildi (Prisma 7 korunarak); şema doğrulama, migration durumu, istemci üretimi, testler ve derleme yeniden doğrulandı
+- Demo sıfırlaması her gece eski denetim kayıtlarını sahipsiz (`companyId = null`) bırakıyordu (ilişki `onDelete: SetNull`) → sıfırlama önce demo şirketinin kayıtlarını ve eskiden kalan sahipsiz demo kayıtlarını siler
+- Denetim kaydı ekranı demoda hep boştu → seed, uygulamanın gerçek biçimiyle 15 kayıtlık geçmiş tarihli yönetim geçmişi yazar (kuruluş, davetler, ekip, unvan, AI limitleri, şirket bilgisi)
+- Örnek toplantı, teslim ve iş kayıtları hafta sonuna düşebiliyordu → gün farkları iş günü olarak sayılır (bugün hariç)
+- Toplantı detayında "Cumartesi ,10:00" yazım hatası (flex boşluğu) düzeltildi
+- Production'da eksik/kısa/örnek değerli `BETTER_AUTH_SECRET` ile uygulama artık açılmaz (`lib/auth/secret.ts`)
+- README: özellik listesi, teknoloji tablosu, proje yapısı ve güvenlik notları güncellendi
+- Üç rolle tüm sayfalar masaüstü ve 375 px'te gezildi: hata ekranı ve yatay taşma yok; yetkisiz sayfalar yönlendiriyor, başkasının raporu 404
 
 ### Bilinen sınırlamalar
 - **Vercel ve Neon üzerinde canlı çalıştırılmadı**; hesaplar oluşturulup rehber izlendiğinde ilk kez denenecek
@@ -118,7 +128,7 @@ Yeni testler: `tests/integration/report-pdf.test.ts` (PDF geçerliliği, gömül
 - Hatırlatmalar yalnızca uygulama içi (e-posta/push yok). Production'da `CRON_SECRET` tanımlanıp bir zamanlayıcı ayarlanmazsa hatırlatmalar yalnızca kullanıcı uygulamayı açtığında üretilir.
 - 10 dakikalık kişisel hatırlatma sınırı ve API hız sınırı bellek içinde; çoklu sunucuda Redis'e taşınmalı.
 - CSP `'unsafe-inline'` betiklere izin verir (nonce'suz yaklaşımın bedeli). Daha sıkı politika için nonce (sayfalar dinamikleşir) veya deneysel SRI gerekir.
-- `npm audit`: Prisma 7'nin bağımlılığı `effect` paketinde 3 yüksek önemli uyarı. Önerilen "düzeltme" Prisma'yı 6'ya düşürdüğü için uygulanmadı; Prisma güncellemesi beklenmeli. Uyarı Prisma'nın yapılandırma/CLI katmanında, uygulamanın istek yolunda değil.
+- `npm audit`: temiz (0 zafiyet). Ayrıntı Aşama 8 → Son tarama.
 - Grafikler (Recharts) yalnızca kullanıldıkları dört sayfanın paketine girer; ilk boyamada boşluk olmaması için sunucuda çizilmeye devam eder (tembel yükleme yapılmadı).
 
 ---

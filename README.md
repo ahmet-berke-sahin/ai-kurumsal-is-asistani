@@ -5,7 +5,28 @@
 
 Şirket çalışanlarının günlük işlerini, projelerini, toplantılarını ve notlarını tek platformda toplayan, iş geçmişini analiz eden **yapay zekâ destekli kurumsal iş asistanı** (çok şirketli SaaS).
 
-Geliştirme aşamalar halinde ilerliyor. Güncel durum için [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md), mimari kararlar için [ARCHITECTURE.md](ARCHITECTURE.md) dosyasına bakın.
+Proje sekiz aşamada geliştirildi ve tamamlandı. Aşamaların ayrıntıları için [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md), mimari kararlar için [ARCHITECTURE.md](ARCHITECTURE.md), yayına alma için [DEPLOYMENT.md](DEPLOYMENT.md) dosyasına bakın.
+
+## Neler yapabilir?
+
+**Çalışan için**
+- **İş kayıtları:** Günün işini serbest metinle yazın; yapay zekâ tamamlanan/bekleyen işleri, tarihleri ve olası görevleri çıkarır, görev önerilerini tek tıkla görevlere dönüştürür.
+- **Görevler:** Liste ve Kanban görünümü, öncelik, teslim tarihi, proje ve kişi filtreleri, sıralama ve sayfalama; geciken ve yaklaşan görevler için hatırlatma bildirimleri.
+- **Projeler, toplantılar, notlar:** Proje ilerlemesi, toplantı notları ve kararları, AI ile toplantı özeti ve görev önerileri; kişisel ve şirketle paylaşılan notlar.
+- **AI asistanı:** "Geçen hafta CRM için neler yaptım?" gibi soruları kullanıcının **görmeye yetkili olduğu** kayıtlara dayanarak yanıtlar ve kaynak kayıtları gösterir.
+- **Raporlar:** Günlük, haftalık, aylık çalışma raporları; gerçek verilerden hesaplanır, AI yorumu ayrı ve etiketli bölümde; PDF olarak indirilebilir (Türkçe karakterler için Geist yazı tipi gömülür).
+
+**Yönetici için**
+- **Çok şirketli yapı ve roller:** Admin, Ekip Yöneticisi, Çalışan; her rol yalnızca yetkili olduğu veriyi görür. Çalışanların kişisel notları yöneticilere otomatik açılmaz; şirket raporlarında iş kayıtlarının içeriği değil yalnızca adedi görünür.
+- **Şirket yönetimi:** Çalışan daveti, rol ve durum yönetimi, ekipler ve ekip liderleri, şirket ve ekip raporları, değiştirilemez denetim kaydı.
+- **AI maliyet yönetimi:** Token kullanımı ve tahmini maliyet panosu, aylık bütçe ve uyarı eşiği, kişi başı günlük istek/token limitleri, model fiyat tablosu.
+
+**Teknik açıdan öne çıkanlar**
+- Sağlayıcıdan bağımsız AI katmanı (OpenAI ve Gemini adaptörleri, yeniden deneme, yapılandırılmış JSON çıktı doğrulaması, kullanım kaydı).
+- Her istekte oturumdan çözülen ve üyelikten yeniden doğrulanan tenant bağlamı; istemciden gelen `companyId` kullanılmaz.
+- Servis katmanında yetki kontrolü, Zod ile girdi doğrulama, hız sınırı, CSP ve güvenlik başlıkları.
+- Gerçek PostgreSQL'e karşı çalışan **200'ü aşkın birim ve entegrasyon testi**.
+- Herkese açık demo modu: tek tıkla rol seçerek giriş, paylaşımlı hesapların korunması, gece otomatik sıfırlama.
 
 ## Teknolojiler
 
@@ -16,7 +37,9 @@ Geliştirme aşamalar halinde ilerliyor. Güncel durum için [IMPLEMENTATION_STA
 | Veritabanı | PostgreSQL 17, Prisma 7 (driver adapter: `@prisma/adapter-pg`) |
 | Kimlik doğrulama | Better Auth (e-posta/parola, veritabanı oturumları, rate limiting) |
 | Test | Vitest (birim + gerçek veritabanına karşı entegrasyon testleri) |
-| Yapay zekâ | OpenAI ve Google Gemini (Aşama 4) |
+| Yapay zekâ | Google Gemini ve OpenAI (sağlayıcıdan bağımsız katman) |
+| PDF | pdfkit (gömülü Geist yazı tipi) |
+| Yayına alma | Vercel (zamanlanmış görevler), Neon PostgreSQL |
 
 ## Gereksinimler
 
@@ -75,12 +98,6 @@ npm run build   # production build
 npm run start   # production sunucusu
 ```
 
-## Özellikler (öne çıkanlar)
-
-- **PDF dışa aktarma:** Rapor sayfasındaki *PDF indir* düğmesi raporu sunucuda PDF'e çevirir (Türkçe karakterler için Geist yazı tipi gömülür; `assets/fonts`, SIL OFL 1.1). Yalnızca raporun sahibi indirebilir.
-- **Hatırlatmalar:** Teslimi yaklaşan/geçen görevler ve 24 saat içindeki toplantılar için uygulama içi bildirim. Her hatırlatma bir kez gönderilir.
-- **Filtreler:** Görevlerde teslim tarihi, öncelik, sorumlu, proje filtreleri, sıralama ve 25'erli sayfalama; iş kayıtlarında proje, kategori, tarih aralığı ve sayfalama.
-
 ## Zamanlanmış hatırlatmalar (yayına alma)
 
 Hatırlatmalar iki yolla üretilir:
@@ -101,7 +118,7 @@ curl -X POST https://<alan-adınız>/api/cron/reminders -H "Authorization: Beare
 - `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `NEXT_PUBLIC_APP_URL` ve seçilen AI sağlayıcısının anahtarını sunucu ortam değişkeni olarak tanımlayın; anahtarlar tarayıcıya gönderilmez.
 - API hız sınırı ve hatırlatma sınırı süreç belleğindedir; birden fazla sunucu örneğinde Redis gibi paylaşılan bir depoya taşınmalıdır.
 - Yanıtlara CSP, HSTS (production), `X-Frame-Options` ve diğer güvenlik başlıkları eklenir (`next.config.ts`).
-- `npm audit`, Prisma 7'nin bağımlılığı `effect` paketinde 3 yüksek önemli uyarı gösterir. Önerilen otomatik düzeltme Prisma'yı 6'ya düşürdüğü için **uygulanmamalıdır**; Prisma güncellemesi beklenmelidir.
+- `npm audit` temiz (0 zafiyet). Prisma 7 `effect` paketinin açıklı 3.20.0 sürümüne sabitliyordu; `package.json` içindeki `overrides` ile aynı ana sürümün düzeltilmiş 3.22.6 sürümü kullanılır (Prisma'yı 6'ya düşüren otomatik düzeltme uygulanmadı). Prisma bağımlılığını güncellediğinde bu satır kaldırılabilir.
 
 ## Yapay zekâ yapılandırması
 
@@ -174,29 +191,33 @@ Test altyapısı, `DATABASE_URL` ile `TEST_DATABASE_URL` aynıysa çalışmayı 
 ## Proje yapısı
 
 ```
-app/                 Sayfalar ve API route'ları (App Router)
-  (auth)/            Giriş ve kayıt ekranları
-  (app)/             Oturum gerektiren uygulama alanı
-  api/               REST API uç noktaları
-components/          Arayüz bileşenleri (ui/ = shadcn/ui)
-config/              Merkezi yapılandırma (marka, saat dilimi, menü)
-hooks/               React hook'ları
+app/                   Sayfalar ve API route'ları (App Router)
+  (auth)/              Giriş ve kayıt ekranları
+  (app)/               Oturum gerektiren uygulama alanı
+  api/                 REST API uç noktaları (cron/ = zamanlanmış görevler, demo/ = demo girişi)
+components/            Arayüz bileşenleri (ui/ = shadcn/ui, demo/ = demo kilidi ve girişi)
+config/                Merkezi yapılandırma (marka, saat dilimi, menü)
+hooks/                 React hook'ları
 lib/
-  auth/              Better Auth yapılandırması ve oturum katmanı
-  db/                Prisma istemcisi
-  permissions/       Rol ve yetki matrisi
-  tenant/            Aktif şirket (tenant) bağlamı
-  validations/       Zod şemaları
-  security/          Rate limiting
-  api/               API yardımcıları (hata biçimi, doğrulama)
-services/            İş mantığı (Next.js'ten bağımsız, test edilebilir)
-  pdf/               Rapor PDF'i
+  auth/                Better Auth yapılandırması, oturum katmanı, gizli anahtar doğrulaması
+  db/                  Prisma istemcisi
+  demo/                Demo hesapları ve demo modu korumaları
+  permissions/         Rol ve yetki matrisi
+  tenant/              Aktif şirket (tenant) bağlamı
+  validations/         Zod şemaları
+  security/            Rate limiting
+  api/                 API yardımcıları (hata biçimi, doğrulama, cron yetkilendirmesi)
+services/              İş mantığı (Next.js'ten bağımsız, test edilebilir)
+  access.ts            Görünürlük ve yetki kuralları (projeler, görevler, toplantılar)
+  ai/                  AI katmanı: sağlayıcılar, analiz, asistan, rapor yorumu, kullanım ve bütçe
+  pdf/                 Rapor PDF'i
   reminder.service.ts  Zamanlanmış hatırlatmalar
-assets/fonts/        PDF'e gömülen yazı tipleri (SIL OFL 1.1)
-  access.ts          Görünürlük ve yetki kuralları (projeler, görevler, toplantılar)
-prisma/              Şema, migration'lar ve seed
-scripts/             Geliştirme betikleri (yerel PostgreSQL)
-tests/               Birim ve entegrasyon testleri
+  demo.service.ts      Demo şirketinin gece sıfırlaması
+assets/fonts/          PDF'e gömülen yazı tipleri (SIL OFL 1.1)
+prisma/                Şema, migration'lar ve seed
+scripts/               Geliştirme betikleri (yerel PostgreSQL)
+tests/                 Birim ve entegrasyon testleri
+vercel.json            Vercel derleme komutu ve zamanlanmış görevler
 ```
 
 ## Güvenlik notları
@@ -205,3 +226,7 @@ tests/               Birim ve entegrasyon testleri
 - Parolalar scrypt ile hash'lenir. Oturumlar veritabanında tutulur ve iptal edilebilir.
 - Şirket kimliği (`companyId`) hiçbir zaman istemciden alınmaz. Aktif şirket oturumdan okunur ve her istekte üyelik tablosundan yeniden doğrulanır.
 - Davet bağlantılarındaki token'ların veritabanında yalnızca SHA-256 hash'i saklanır.
+- Production'da `BETTER_AUTH_SECRET` eksik, kısa veya `.env.example`'daki örnek değerde ise uygulama açılmaz.
+- Uygulamanın kullanmadığı Better Auth uçları (profil/parola değiştirme, hesap silme vb.) HTTP'ye kapalıdır; bu işlemler yalnızca yetki kontrolü ve denetim kaydı olan uygulama uçlarından yapılır.
+- Tüm yanıtlarda CSP, `X-Frame-Options`, `nosniff`, `Referrer-Policy`, `Permissions-Policy` ve production'da HSTS vardır.
+- Herkese açık demoda paylaşımlı hesapların parola, profil ve oturumları; demo şirketinin ayarları değiştirilemez.

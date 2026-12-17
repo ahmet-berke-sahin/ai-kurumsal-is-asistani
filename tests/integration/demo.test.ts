@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db/prisma";
 import { DEMO_AI_LIMITS, DEMO_COMPANY_SLUG, DEMO_USERS } from "@/lib/demo/accounts";
 import { isDemoLockedCompany, isDemoLockedUser } from "@/lib/demo/guard";
 import { seedDemo } from "@/prisma/seed-demo";
+import { listAuditLogs } from "@/services/admin.service";
 import { setModelPrice, updateAiBudget } from "@/services/ai/usage.service";
 import { createCompany, createInvitation, setCompanyLogo, updateCompany, updateMember, type Actor } from "@/services/company.service";
 import { resetDemo } from "@/services/demo.service";
@@ -136,6 +137,44 @@ describe("Demo sıfırlaması", () => {
     const before = await due();
     await resetDemo(new Date(NOW.getTime() + 7 * 86_400_000));
     expect((await due()).getTime() - before.getTime()).toBe(7 * 86_400_000);
+  });
+
+  it("denetim kaydı örnek yönetim geçmişiyle gelir; sıfırlamalar sahipsiz kayıt bırakmaz, gerçek şirketin kaydı kalır", async () => {
+    setDemoMode(true);
+    const real = await createUser("Gerçek");
+    const realCompany = await createCompany(real.id, { name: "Gerçek Şirket" });
+    const first = await resetDemo(NOW);
+    const selin = await prisma.user.findUniqueOrThrow({ where: { email: "selin@nova.test" } });
+    const admin = await actorFor(selin.id, first.companyId);
+    const { items, total } = await listAuditLogs(admin, {});
+    expect(total).toBe(15);
+    expect(items[0]).toMatchObject({ action: "company.update", label: "Şirket bilgileri güncellendi" });
+    expect(items.map((i) => i.action)).toEqual(expect.arrayContaining(["company.create", "invitation.create", "invitation.accept", "team.lead-set", "member.job-title", "ai.budget-update"]));
+    expect(items.find((i) => i.action === "member.job-title")?.detail).toBe("Zeynep Çelik: UI/UX Tasarımcısı");
+    expect(items.every((i) => i.createdAt.getTime() <= NOW.getTime())).toBe(true);
+
+    await resetDemo(new Date(NOW.getTime() + 86_400_000));
+    await resetDemo(new Date(NOW.getTime() + 2 * 86_400_000));
+    expect(await prisma.auditLog.count({ where: { companyId: null } })).toBe(0);
+    expect(await prisma.auditLog.count({ where: { company: { slug: DEMO_COMPANY_SLUG } } })).toBe(16); // 15 + listede gösterilmeyen demo.seed
+    expect(await prisma.auditLog.count({ where: { companyId: realCompany.id } })).toBe(1);
+  });
+
+  it("örnek toplantı, teslim ve iş kayıtları hafta sonuna düşmez (bugün hariç)", async () => {
+    const weekday = (d: Date) => new Date(d.getTime() + 3 * 3_600_000).getUTCDay(); // İstanbul (UTC+3)
+    const dateWeekday = (d: Date) => d.getUTCDay(); // DATE sütunları
+    for (const now of [new Date("2026-12-18T09:00:00Z"), new Date("2026-12-19T09:00:00Z")]) {
+      const { companyId } = await seedDemo(prisma, { now });
+      const todayDow = weekday(now);
+      const meetings = await prisma.meeting.findMany({ where: { companyId }, select: { startsAt: true } });
+      const tasks = await prisma.task.findMany({ where: { companyId, dueDate: { not: null } }, select: { dueDate: true } });
+      const logs = await prisma.workLog.findMany({ where: { companyId }, select: { workDate: true } });
+      const sameDay = (d: Date) => d.toISOString().slice(0, 10) === new Date(now.getTime() + 3 * 3_600_000).toISOString().slice(0, 10);
+      expect(meetings.length).toBeGreaterThan(0);
+      for (const m of meetings) expect([0, 6]).not.toContain(weekday(m.startsAt));
+      for (const t of tasks) if (!sameDay(t.dueDate!)) expect([0, 6], `teslim ${t.dueDate!.toISOString()} (bugün ${todayDow})`).not.toContain(dateWeekday(t.dueDate!));
+      for (const l of logs) if (!sameDay(l.workDate)) expect([0, 6]).not.toContain(dateWeekday(l.workDate));
+    }
   });
 
   it("yerel seed varsayılan AI limitlerini kullanır", async () => {
