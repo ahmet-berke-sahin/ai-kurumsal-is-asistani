@@ -11,7 +11,7 @@ Son güncelleme: 18 Aralık 2026 (Aşama 8 — herkese açık demo) · Geçici �
 | 5 | Şirket yönetimi (admin paneli, ekipler, roller, şirket raporları) | ✅ Tamamlandı |
 | 6 | AI maliyet yönetimi (kullanım, bütçe, fiyatlar, uyarılar) | ✅ Tamamlandı |
 | 7 | Son dokunuşlar (PDF, hatırlatmalar, filtreler, güvenlik, production) | ✅ Tamamlandı |
-| 8 | Herkese açık demo (demo girişi, korumalar, gece sıfırlaması, Vercel yapılandırması) | ✅ Tamamlandı (yerelde doğrulandı; Vercel/Neon'da canlı çalıştırılmadı) |
+| 8 | Herkese açık demo (demo girişi, korumalar, gece sıfırlaması, Vercel yapılandırması) | ✅ Tamamlandı, yayında: https://ai-kurumsal-is-asistani.vercel.app |
 
 ---
 
@@ -64,8 +64,17 @@ Amaç: CV'yi inceleyen kişinin kayıt olmadan uygulamayı gezip deneyebilmesi; 
 - README: özellik listesi, teknoloji tablosu, proje yapısı ve güvenlik notları güncellendi
 - Üç rolle tüm sayfalar masaüstü ve 375 px'te gezildi: hata ekranı ve yatay taşma yok; yetkisiz sayfalar yönlendiriyor, başkasının raporu 404
 
+### Canlı yayın (18 Aralık 2026)
+- Adres: https://ai-kurumsal-is-asistani.vercel.app · Vercel Hobby (fra1) + Neon ücretsiz plan (Frankfurt, Postgres 17)
+- Derlemede `prisma migrate deploy` Neon'a tüm migration'ları uyguladı; ilk sıfırlama elle tetiklendi (4 proje, 23 görev, 15 iş kaydı, 6 toplantı)
+- Üç rolle giriş çalışıyor; yöneticide 20 sayfanın hepsi açılıyor, diğer roller yetkisiz şirket sayfalarından yönlendiriliyor ve yanıtlarda yönetici verisi yok
+- Demo kilitleri canlıda: davet `DEMO_RESTRICTED`, kayıt `EMAIL_PASSWORD_SIGN_UP_DISABLED`, parola değiştirme 404; CSP iframe'i engelliyor
+- Gemini canlı yanıt verdi; o gün sağlayıcı yavaştı (yerelden de 48 sn ve zaman aşımları), uygulama yeniden deneyerek 50–85 sn'de sonuç gösterdi
+- Gizli değerler (veritabanı adresleri, anahtarlar) Vercel'e kullanıcı tarafından girildi; depoda yer almaz
+
 ### Bilinen sınırlamalar
-- **Vercel ve Neon üzerinde canlı çalıştırılmadı**; hesaplar oluşturulup rehber izlendiğinde ilk kez denenecek
+- Zamanlanmış görevlerin (gece sıfırlaması, hatırlatmalar) Vercel'deki ilk otomatik çalışması henüz gözlenmedi
+- Gemini yavaşladığında AI yanıtı bir dakikayı geçebilir (45 sn zaman aşımı × en fazla 3 deneme)
 - Hız sınırları süreç belleğinde: Vercel'de örnek başına uygulanır (AI günlük limitleri veritabanında, kesin)
 - Ücretsiz Gemini kotası tüm ziyaretçilerce paylaşılır; dolarsa AI özellikleri ertesi güne kadar hata verir
 

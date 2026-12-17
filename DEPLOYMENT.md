@@ -111,8 +111,8 @@ Hatırlatmalar ayrıca her kullanıcı uygulamayı açtığında onun için üre
 
 ## 6. CV'de paylaşma
 
-- Canlı demo: `https://<proje-adi>.vercel.app`
-- Kaynak kod: `https://github.com/<kullanici-adiniz>/<depo-adi>`
+- Canlı demo: `https://<proje-adi>.vercel.app` (bu projeninki: https://ai-kurumsal-is-asistani.vercel.app)
+- Kaynak kod: `https://github.com/<kullanici-adiniz>/<depo-adi>` (bu projeninki: https://github.com/ahmet-berke-sahin/ai-kurumsal-is-asistani)
 
 Ziyaretçiye giriş bilgisi vermenize gerek yoktur: giriş sayfasındaki düğmeler yeterlidir.
 
@@ -124,11 +124,17 @@ Ziyaretçiye giriş bilgisi vermenize gerek yoktur: giriş sayfasındaki düğme
 - **Giriş sonrası tekrar giriş sayfasına dönüyor:** `BETTER_AUTH_URL` gerçek Vercel adresiyle aynı olmalı (sonunda `/` olmadan). Değiştirdikten sonra yeniden yayınlayın.
 - **Sıfırlama ucu 503:** `DEMO_MODE` `true` değil ya da `CRON_SECRET` 16 karakterden kısa. **401:** gönderilen değer `CRON_SECRET` ile aynı değil.
 - **AI "kullanılamıyor" diyor:** Gemini ücretsiz kotası dolmuş olabilir (ertesi gün yenilenir) ya da kişi başı günlük demo limiti dolmuştur. Anahtarı ve `GEMINI_MODEL` değerini kontrol edin.
+- **AI yanıtı bir dakikadan uzun sürüyor:** Gemini yavaş yanıt verdiğinde uygulama 45 saniye bekleyip yeniden dener. Yönetici panelindeki
+  *Şirket → Yapay zekâ* ekranında ortalama süre ve yeniden deneme sayısı görünür. Aynı istek yerel bilgisayardan da yavaşsa sorun sağlayıcı tarafındadır.
+  Sonuç 24 saat önbellekte tutulduğu için aynı gün tekrar istendiğinde anında gelir.
 
 ## Bilinmesi gerekenler
 
-- **Bu kurulum canlı olarak test edilmedi.** Demo modu, sıfırlama, demo girişi ve kilitler yerelde production derlemesiyle (`next build` + `next start`, `DEMO_MODE=true`)
-  ve otomatik testlerle doğrulandı; Vercel ve Neon üzerinde henüz çalıştırılmadı.
+- **Canlıda doğrulandı (18 Aralık 2026):** bu rehberle Vercel (Hobby) ve Neon (ücretsiz, Frankfurt, Postgres 17) üzerinde kuruldu.
+  Derleme sırasında migration'lar uygulandı; ilk sıfırlama elle tetiklendi; üç rolle giriş, yetki yönlendirmeleri, demo kilitleri ve Gemini yanıtları canlıda denendi.
+  Zamanlanmış görevlerin (gece sıfırlaması, hatırlatmalar) ilk otomatik çalışması henüz gözlenmedi.
+- Vercel, ilk yayında hesap sahibinden e-postayla kimlik doğrulaması isteyebilir.
+- Neon'un **Copy snippet** düğmesi bazı gömülü tarayıcılarda panoya yazamaz; bu durumda parolayı gösterip adresi elle seçerek kopyalayın.
 - API hız sınırları süreç belleğindedir; Vercel'de her sunucu örneği kendi sayacını tutar, bu yüzden sınırlar yaklaşık uygulanır.
   AI günlük limitleri ise veritabanında tutulduğu için kesindir.
 - Gemini ücretsiz katmanında Google, istekleri ürünlerini geliştirmek için kullanabilir. Bu nedenle ziyaretçilerden gerçek kişisel bilgi girmemeleri istenir.

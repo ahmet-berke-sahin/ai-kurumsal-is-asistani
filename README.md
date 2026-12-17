@@ -5,6 +5,8 @@
 
 Şirket çalışanlarının günlük işlerini, projelerini, toplantılarını ve notlarını tek platformda toplayan, iş geçmişini analiz eden **yapay zekâ destekli kurumsal iş asistanı** (çok şirketli SaaS).
 
+**Canlı demo: [ai-kurumsal-is-asistani.vercel.app](https://ai-kurumsal-is-asistani.vercel.app)** — kayıt gerekmez; giriş sayfasında Yönetici, Ekip Yöneticisi veya Çalışan rolünü seçmeniz yeterli. Veriler her gece sıfırlanır.
+
 Proje sekiz aşamada geliştirildi ve tamamlandı. Aşamaların ayrıntıları için [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md), mimari kararlar için [ARCHITECTURE.md](ARCHITECTURE.md), yayına alma için [DEPLOYMENT.md](DEPLOYMENT.md) dosyasına bakın.
 
 ## Neler yapabilir?
@@ -145,7 +147,7 @@ Yalnızca `AI_PROVIDER` ile seçilen sağlayıcının anahtarı gerekir.
 
 ## Canlı demo (herkese açık tanıtım)
 
-Proje, CV'de paylaşılabilecek herkese açık bir demo olarak yayına alınabilir. Ziyaretçiler giriş sayfasındaki
+Proje herkese açık bir demo olarak yayında: **https://ai-kurumsal-is-asistani.vercel.app** (Vercel + Neon, Frankfurt). Ziyaretçiler giriş sayfasındaki
 **"Demoyu hemen deneyin"** düğmeleriyle kayıt olmadan Yönetici (Admin), Ekip Yöneticisi veya Çalışan rolüyle girer.
 
 Bu davranış `DEMO_MODE="true"` ile açılır ve yalnızca tanıtım kurulumu içindir:
@@ -158,7 +160,7 @@ Bu davranış `DEMO_MODE="true"` ile açılır ve yalnızca tanıtım kurulumu i
 
 Adım adım kurulum (GitHub, Neon, Vercel): **[DEPLOYMENT.md](DEPLOYMENT.md)**.
 
-> **Durum:** Demo modu yerelde production derlemesiyle ve otomatik testlerle doğrulandı; **Vercel/Neon üzerinde henüz canlı çalıştırılmadı.**
+> **Durum:** 18 Aralık 2026'da Vercel ve Neon üzerinde yayına alındı ve canlıda doğrulandı: üç rolle giriş, yetki yönlendirmeleri, demo kilitleri (davet, kayıt, parola değişikliği kapalı), elle tetiklenen ilk sıfırlama ve Gemini ile canlı AI yanıtları çalışıyor. Gece otomatik sıfırlama ve hatırlatma zamanlanmış görevleri Vercel'de kuruldu; ilk otomatik çalışmaları henüz gözlenmedi.
 
 ## Demo hesapları (yalnızca yerel geliştirme)
 
