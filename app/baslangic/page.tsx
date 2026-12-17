@@ -6,9 +6,11 @@ import { BrandMark } from "@/components/brand/brand-mark";
 import { CreateCompanyForm } from "@/components/company/create-company-form";
 import { JoinWithLink } from "@/components/company/join-with-link";
 import { PendingInvitations } from "@/components/company/pending-invitations";
+import { DemoLock } from "@/components/demo/demo-lock";
 import { FormSkeleton } from "@/components/feedback/form-skeleton";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { isDemoLockedUser } from "@/lib/demo/guard";
 import { requirePageSession } from "@/lib/tenant/page";
 import { listMyInvitations, listUserCompanies } from "@/services/company.service";
 
@@ -32,9 +34,10 @@ export default function OnboardingPage() {
 
 async function OnboardingContent() {
   const session = await requirePageSession();
-  const [companies, invitations] = await Promise.all([
+  const [companies, invitations, locked] = await Promise.all([
     listUserCompanies(session.user.id),
     listMyInvitations(session.user),
+    isDemoLockedUser(session.user.id),
   ]);
   const firstName = session.user.name.split(" ")[0];
 
@@ -63,7 +66,9 @@ async function OnboardingContent() {
             <CardDescription>Şirketin yöneticisi (Admin) siz olursunuz ve ekibinizi davet edebilirsiniz.</CardDescription>
           </CardHeader>
           <CardContent>
-            <CreateCompanyForm />
+            <DemoLock locked={locked} message="Demo hesabıyla yeni şirket oluşturulamaz; Nova Teknoloji demo şirketini kullanın.">
+              <CreateCompanyForm />
+            </DemoLock>
           </CardContent>
         </Card>
 

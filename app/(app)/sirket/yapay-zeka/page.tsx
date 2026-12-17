@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { isDemoLockedCompany } from "@/lib/demo/guard";
+import { DemoLock } from "@/components/demo/demo-lock";
 import Link from "next/link";
 import { Suspense } from "react";
 import type { LucideIcon } from "lucide-react";
@@ -40,8 +42,10 @@ async function AIUsage({ searchParams }: { searchParams: PageProps<"/sirket/yapa
   const sp = await searchParams;
   const month = typeof sp.ay === "string" ? sp.ay : null;
   const now = new Date();
-  const [o, prices] = await Promise.all([aiUsageOverview(ctx, month, now), listModelPrices(ctx, now)]);
+  const [o, prices, locked] = await Promise.all([aiUsageOverview(ctx, month, now), listModelPrices(ctx, now), isDemoLockedCompany(ctx.companyId)]);
   const manage = can(ctx.role, "ai:budget-manage");
+  // Demo şirketinde fiyat ve limitler salt okunur (ücretsiz AI kotası korunur).
+  const editPrices = manage && !locked;
   const today = dayKey(now);
   const t = o.totals;
   const used = Math.min(100, o.budgetUsedPercent);
@@ -278,7 +282,7 @@ async function AIUsage({ searchParams }: { searchParams: PageProps<"/sirket/yapa
               USD / 1 milyon token. Şirketinizin girdiği fiyat sistem varsayılanının önüne geçer. Güncel fiyatı sağlayıcının fiyat sayfasından doğrulayın.
             </CardDescription>
           </div>
-          {manage && (
+          {editPrices && (
             <ModelPriceDialog
               today={today}
               trigger={
@@ -313,7 +317,7 @@ async function AIUsage({ searchParams }: { searchParams: PageProps<"/sirket/yapa
                   )}
                 </td>
                 <td className="text-right">
-                  {manage && (
+                  {editPrices && (
                     <ModelPriceDialog
                       today={today}
                       preset={{ provider: m.provider, model: m.model, input: m.price?.input, output: m.price?.output }}
@@ -350,7 +354,9 @@ async function AIUsage({ searchParams }: { searchParams: PageProps<"/sirket/yapa
             <CardDescription>Değişiklikler denetim kaydına yazılır. Bütçe veya eşik değişirse bu ayın uyarıları yeni değerlere göre tekrar değerlendirilir.</CardDescription>
           </CardHeader>
           <CardContent>
-            <AIBudgetForm initial={o.budget} />
+            <DemoLock locked={locked} message="Demo şirketinin AI bütçesi ve limitleri sabittir: ücretsiz yapay zekâ kotasını tüm ziyaretçiler paylaşır.">
+              <AIBudgetForm initial={o.budget} />
+            </DemoLock>
           </CardContent>
         </Card>
       )}

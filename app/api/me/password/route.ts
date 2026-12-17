@@ -1,5 +1,6 @@
 import { headers } from "next/headers";
 import { APIError } from "better-auth/api";
+import { assertNotDemoUser } from "@/lib/demo/guard";
 import { ok, parseBody, rateLimit, requestMeta, route } from "@/lib/api/handler";
 import { writeAudit } from "@/lib/audit";
 import { auth } from "@/lib/auth/auth";
@@ -17,6 +18,7 @@ import { changePasswordSchema } from "@/lib/validations/account";
  */
 export const POST = route(async (req) => {
   const session = await requireSession();
+  await assertNotDemoUser(session.user.id, "Demo hesabının parolası değiştirilemez.");
   rateLimit(`password:${session.user.id}`, 5);
   const input = await parseBody(req, changePasswordSchema);
 

@@ -1,6 +1,6 @@
 # Uygulama Durumu
 
-Son güncelleme: 17 Aralık 2026 (Aşama 7 — tüm aşamalar tamamlandı) · Geçici ürün adı: **Project AI Assistant**
+Son güncelleme: 18 Aralık 2026 (Aşama 8 — herkese açık demo) · Geçici ürün adı: **Project AI Assistant**
 
 | Aşama | Kapsam | Durum |
 | --- | --- | --- |
@@ -11,6 +11,53 @@ Son güncelleme: 17 Aralık 2026 (Aşama 7 — tüm aşamalar tamamlandı) · Ge
 | 5 | Şirket yönetimi (admin paneli, ekipler, roller, şirket raporları) | ✅ Tamamlandı |
 | 6 | AI maliyet yönetimi (kullanım, bütçe, fiyatlar, uyarılar) | ✅ Tamamlandı |
 | 7 | Son dokunuşlar (PDF, hatırlatmalar, filtreler, güvenlik, production) | ✅ Tamamlandı |
+| 8 | Herkese açık demo (demo girişi, korumalar, gece sıfırlaması, Vercel yapılandırması) | ✅ Tamamlandı (yerelde doğrulandı; Vercel/Neon'da canlı çalıştırılmadı) |
+
+---
+
+## Aşama 8 — Herkese açık demo ✅
+
+Amaç: CV'yi inceleyen kişinin kayıt olmadan uygulamayı gezip deneyebilmesi; paylaşılan demo hesaplarının kalıcı zarar görmemesi.
+
+### Tamamlananlar
+
+**Demo girişi**
+- Giriş sayfasında "Demoyu hemen deneyin" kartı: Yönetici (Admin), Ekip Yöneticisi, Çalışan; her rolün neyi gösterdiği yazar
+- `POST /api/demo/sign-in`: sunucu tarafında giriş, parola tarayıcıya gitmez; IP başına dakikada 10 istek; geçersiz rol 422; demo modu kapalıyken 404
+- Demo modunda "Kayıt olun" bağlantısı gizli, `/kayit` "Demo ortamında kayıt kapalı" sayfası gösterir, Better Auth'ta `disableSignUp`
+- Uygulama kabuğunda demo şeridi: verilerin her gece sıfırlandığı ve gerçek kişisel bilgi girilmemesi gerektiği
+
+**Korumalar** (`DEMO_MODE=true` ve `isDemo` kayıtlar)
+- Hesap: ad/unvan, profil fotoğrafı, parola, oturum kapatma, yeni şirket oluşturma
+- Şirket: ad/ayarlar, logo, üye rolü/durumu/unvanı, davet, AI bütçesi ve model fiyatları
+- Arayüzde ilgili formlar kilitli (`DemoLock`) ve nedeni yazılı; çalışan işlem menüleri ve fiyat düğmeleri gizli
+- Uygulamanın kullanmadığı Better Auth uçları (`/update-user`, `/change-password`, `/revoke-*`, `/delete-user`, parola sıfırlama…) her zaman HTTP'ye kapalı (404): servis kontrollerini ve denetim kaydını atlatamazlar
+
+**Gece sıfırlaması**
+- `GET/POST /api/cron/demo-reset` (`CRON_SECRET`, demo modu dışında 503): demo şirketi tek transaction'da baştan kurulur (~1 sn)
+- Kullanıcılar korunur, profilleri varsayılana döner; açık oturumlar geçerli kalır; gerçek şirketler etkilenmez
+- Seed tarihlerinin modül yüklendiği güne sabitlenmesi hatası düzeltildi (artık her çalıştırmada `now`)
+- Demo şirketine sıkı AI limitleri: hesap başına günde 25 istek, 60.000 token
+
+**Yayına alma**
+- `vercel.json`: derlemede `prisma migrate deploy`, `fra1` bölgesi, zamanlanmış görevler (sıfırlama 03:00 TSİ, hatırlatmalar 07:00 TSİ)
+- `prisma.config.ts`: migration'lar için `DIRECT_URL` (Neon)
+- `.env.example`: `DEMO_MODE`, `DIRECT_URL`; [DEPLOYMENT.md](DEPLOYMENT.md): GitHub, Neon, Vercel adım adım rehber
+- Mobilde taşan iki düzen düzeltildi (kilitli form kapsayıcısı, oturum listesindeki uzun IPv6 adresi)
+- Yerel veritabanı betiği düzgün kapanmamış sunucunun kurtarmasını bekler (20 sn → 3 dk)
+
+### Doğrulama
+- `tsc`, ESLint: temiz · Testler: **200/200** (20 dosya; yeni `demo.test.ts`: 10 test)
+- `DEMO_MODE=true` ile production derlemesi ve `next start`:
+  - sıfırlama ucu: yanlış anahtar 401, doğru anahtar 200 (4 proje, 23 görev, 15 iş kaydı, 6 toplantı)
+  - HTTP kayıt 400, `/api/auth/update-user` ve `/api/auth/change-password` 404
+  - tarayıcıda üç rolle tek tıkla giriş; parola/profil 403, davet `DEMO_RESTRICTED`; görev oluşturma serbest (201)
+  - kilitli sayfalar (profil, güvenlik, şirket ayarları, çalışanlar, yapay zekâ, başlangıç) 375 px genişlikte taşmasız
+
+### Bilinen sınırlamalar
+- **Vercel ve Neon üzerinde canlı çalıştırılmadı**; hesaplar oluşturulup rehber izlendiğinde ilk kez denenecek
+- Hız sınırları süreç belleğinde: Vercel'de örnek başına uygulanır (AI günlük limitleri veritabanında, kesin)
+- Ücretsiz Gemini kotası tüm ziyaretçilerce paylaşılır; dolarsa AI özellikleri ertesi güne kadar hata verir
 
 ---
 

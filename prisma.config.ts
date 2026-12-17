@@ -8,6 +8,8 @@ export default defineConfig({
     seed: "tsx prisma/seed.ts",
   },
   datasource: {
-    url: process.env["DATABASE_URL"],
+    // Migration'lar için doğrudan bağlantı (Neon gibi havuzlu sağlayıcılarda DIRECT_URL);
+    // tanımlı değilse uygulamanın bağlantısı kullanılır. Uygulama her zaman DATABASE_URL kullanır.
+    url: process.env["DIRECT_URL"] || process.env["DATABASE_URL"],
   },
 });

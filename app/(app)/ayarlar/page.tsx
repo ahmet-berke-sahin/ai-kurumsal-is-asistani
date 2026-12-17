@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { isDemoLockedUser } from "@/lib/demo/guard";
+import { DemoLock } from "@/components/demo/demo-lock";
 import { Suspense } from "react";
 import { FormSkeleton } from "@/components/feedback/form-skeleton";
 import { AvatarUploader } from "@/components/settings/avatar-uploader";
@@ -27,11 +29,13 @@ export default function ProfileSettingsPage() {
 
 async function ProfileSection() {
   const session = await requirePageSession();
-  const profile = await getProfile(session.user.id);
+  const [profile, locked] = await Promise.all([getProfile(session.user.id), isDemoLockedUser(session.user.id)]);
   return (
-    <div className="grid gap-6">
-      <AvatarUploader name={profile.name} image={profile.image} />
-      <ProfileForm name={profile.name} jobTitle={profile.jobTitle} email={profile.email} />
-    </div>
+    <DemoLock locked={locked} message="Demo hesabının adı, unvanı ve profil fotoğrafı değiştirilemez.">
+      <div className="grid gap-6">
+        <AvatarUploader name={profile.name} image={profile.image} />
+        <ProfileForm name={profile.name} jobTitle={profile.jobTitle} email={profile.email} />
+      </div>
+    </DemoLock>
   );
 }

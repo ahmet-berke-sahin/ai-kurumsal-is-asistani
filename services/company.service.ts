@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { prisma } from "@/lib/db/prisma";
+import { assertNotDemoCompany, assertNotDemoUser } from "@/lib/demo/guard";
 import { textSearch } from "@/lib/search";
 import { writeAudit } from "@/lib/audit";
 import { AppError, Errors } from "@/lib/errors";
@@ -50,6 +51,7 @@ async function uniqueSlug(name: string): Promise<string> {
 
 /** Yeni şirket oluşturur; oluşturan kullanıcı ADMIN olur. */
 export async function createCompany(userId: string, input: CreateCompanyInput, meta: RequestMeta = {}) {
+  await assertNotDemoUser(userId, "Demo hesabıyla yeni şirket oluşturulamaz.");
   const slug = await uniqueSlug(input.name);
 
   return prisma.$transaction(async (tx) => {
@@ -133,6 +135,7 @@ export async function getCompany(actor: Actor) {
 /** Şirket adı ve açıklaması (yalnızca ADMIN). */
 export async function updateCompany(actor: Actor, input: UpdateCompanyInput, meta: RequestMeta = {}) {
   assertCan(actor, "company:update");
+  await assertNotDemoCompany(actor.companyId, "Demo şirketinin adı ve açıklaması değiştirilemez.");
   const before = await prisma.company.findFirst({
     where: { id: actor.companyId, deletedAt: null },
     select: { name: true, description: true },
@@ -164,6 +167,7 @@ export async function updateCompany(actor: Actor, input: UpdateCompanyInput, met
 /** Şirket logosu; doğrulanmış küçük bir data URL olarak saklanır. null → logo kaldırılır. */
 export async function setCompanyLogo(actor: Actor, dataUrl: string | null, meta: RequestMeta = {}) {
   assertCan(actor, "company:update");
+  await assertNotDemoCompany(actor.companyId, "Demo şirketinin logosu değiştirilemez.");
   await prisma.$transaction(async (tx) => {
     const res = await tx.company.updateMany({ where: { id: actor.companyId, deletedAt: null }, data: { logoUrl: dataUrl } });
     if (res.count === 0) throw Errors.notFound("Şirket");
@@ -226,6 +230,8 @@ export async function updateMember(actor: Actor, memberId: string, input: Update
   if (input.role) assertCan(actor, "member:update-role");
   if (input.status) assertCan(actor, "member:disable");
   if (input.jobTitle !== undefined) assertCan(actor, "member:update-role");
+  // Paylaşımlı demo hesaplarının rolü/durumu değişirse sonraki ziyaretçiler o rolü deneyemez.
+  await assertNotDemoCompany(actor.companyId, "Demo çalışanlarının rolü, durumu ve unvanı değiştirilemez.");
 
   const target = await prisma.companyMember.findFirst({
     where: { id: memberId, companyId: actor.companyId },
@@ -315,6 +321,8 @@ export async function createInvitation(
 ) {
   assertCan(actor, "member:invite");
   if (!outranksOrEquals(actor.role, input.role)) throw Errors.forbidden();
+  // Demoda yeni kayıt kapalıdır: davet kabul edilemez, ayrıca ziyaretçi gerçek e-posta adresi girmemeli.
+  await assertNotDemoCompany(actor.companyId, "Demo şirketine davet oluşturulamaz (demoda yeni kayıt kapalıdır).");
 
   const email = input.email.toLowerCase();
 

@@ -131,6 +131,9 @@ model User {
   emailVerified Boolean   @default(false)
   image         String?
   jobTitle      String?
+  /// Demo seed'inin oluşturduğu paylaşımlı demo hesabı. DEMO_MODE açıkken parola, profil ve
+  /// oturum değişiklikleri bu hesaplarda kapalıdır (lib/demo/guard.ts).
+  isDemo        Boolean   @default(false)
   /// Hesap silme talebinde doldurulur (soft delete).
   deletedAt     DateTime?
   createdAt     DateTime  @default(now())

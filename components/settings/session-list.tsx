@@ -52,7 +52,7 @@ export function SessionList({ reloadKey = 0 }: { reloadKey?: number }) {
 
   if (!sessions) {
     return (
-      <div className="grid gap-3">
+      <div className="grid grid-cols-1 gap-3">
         <Skeleton className="h-14" />
         <Skeleton className="h-14" />
       </div>
@@ -62,7 +62,7 @@ export function SessionList({ reloadKey = 0 }: { reloadKey?: number }) {
   const others = sessions.filter((s) => !s.current).length;
 
   return (
-    <div className="grid gap-3">
+    <div className="grid grid-cols-1 gap-3">
       <ul className="divide-y rounded-lg border">
         {sessions.map((s) => {
           const d = describe(s.userAgent);

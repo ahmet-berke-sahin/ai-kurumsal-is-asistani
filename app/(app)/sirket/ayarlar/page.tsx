@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { isDemoLockedCompany } from "@/lib/demo/guard";
+import { DemoLock } from "@/components/demo/demo-lock";
 import { Suspense } from "react";
 import { CompanyLogoUploader, CompanySettingsForm } from "@/components/company/company-settings";
 import { FormSkeleton } from "@/components/feedback/form-skeleton";
@@ -27,11 +29,13 @@ export default function CompanySettingsPage() {
 
 async function CompanySettings() {
   const ctx = await requirePageContext("company:update");
-  const company = await getCompany(ctx);
+  const [company, locked] = await Promise.all([getCompany(ctx), isDemoLockedCompany(ctx.companyId)]);
   return (
     <div className="grid gap-6">
-      <CompanyLogoUploader name={company.name} logoUrl={company.logoUrl} />
-      <CompanySettingsForm name={company.name} description={company.description} />
+      <DemoLock locked={locked} message="Demo şirketinin adı, açıklaması ve logosu değiştirilemez.">
+        <CompanyLogoUploader name={company.name} logoUrl={company.logoUrl} />
+        <CompanySettingsForm name={company.name} description={company.description} />
+      </DemoLock>
       <p className="border-t pt-4 text-xs text-muted-foreground">
         Kuruluş: {fmt.dateOnlyShort(company.createdAt)} · {company._count.members} aktif çalışan · Kısa ad: {company.slug}
       </p>

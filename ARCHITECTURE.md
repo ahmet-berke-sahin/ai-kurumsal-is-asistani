@@ -322,13 +322,36 @@ components/work/pager.tsx        URL tabanlı sayfalama
 
 **Hata sınırları:** `app/(app)/error.tsx` (kabuk korunur), `app/error.tsx` (giriş/kayıt/davet/başlangıç), `app/global-error.tsx` (kök düzen; kendi `<html>` etiketiyle). Hepsi `retry()` ile sayfa verisini yeniden çeker ve yalnızca hata kodunu (`digest`) gösterir.
 
+## 9.4 Herkese açık demo (Aşama 8)
+
+```
+lib/demo/accounts.ts             demo hesapları, şirket slug'ı, demo AI limitleri (server-only değil: seed CLI de kullanır)
+lib/demo/guard.ts                isDemoMode(), assertNotDemoUser/Company, arayüz için isDemoLocked*
+prisma/seed-demo.ts              seedDemo(): demo şirketini tek transaction içinde baştan kurar
+services/demo.service.ts         resetDemo(): yalnızca DEMO_MODE açıkken seedDemo(publicDemo)
+app/api/cron/demo-reset          gece sıfırlaması (authorizeCron, maxDuration 60)
+app/api/demo/sign-in             "Demo olarak dene": sunucu tarafında signInEmail
+components/demo/                 DemoLock (fieldset disabled + açıklama), DemoSignIn
+vercel.json                      derlemede migrate deploy, zamanlanmış görevler
+```
+
+**İki anahtar:** Kısıtlar yalnızca `DEMO_MODE=true` iken ve yalnızca `isDemo = true` işaretli kayıtlarda uygulanır. Kullanıcı düzeyindeki işlemler (`updateProfile`, `setAvatar`, oturum kapatma, parola, şirket oluşturma) `user.isDemo`, şirket düzeyindekiler (`updateCompany`, logo, üye rolü/durumu, davet, AI bütçesi ve fiyatları) `company.isDemo` ile korunur. Kontroller servis katmanındadır; arayüzdeki kilit yalnızca bilgilendirir. Hata kodu `DEMO_RESTRICTED` (403). Görev, iş kaydı, proje, toplantı, not, rapor ve ekip işlemleri serbesttir: gece sıfırlaması onları geri getirir.
+
+**Better Auth yüzeyi:** Uygulamanın kendi uçlarıyla değiştirdiği Better Auth uçları (`/update-user`, `/change-password`, `/revoke-session(s)`, `/delete-user`, parola sıfırlama vb.) demo modundan bağımsız olarak `disabledPaths` ile HTTP'ye kapatılır; aksi halde servis katmanındaki kontroller ve denetim kaydı atlanabilirdi. `disabledPaths` yalnızca HTTP yönlendiricisini etkiler; sunucu içi `auth.api.*` çağrıları çalışır. Demo modunda `emailAndPassword.disableSignUp` açıktır.
+
+**Demo girişi:** `POST /api/demo/sign-in { role }` rolü Zod ile doğrular, IP başına dakikada 10 istekle sınırlar ve `auth.api.signInEmail()` çağırır; oturum çerezini `nextCookies` eklentisi yazar. Giriş sayfasına yalnızca rol etiketi ve açıklaması gider; e-posta ve parola sunucuda kalır.
+
+**Sıfırlama:** `seedDemo()` parola karmasını transaction dışında üretir, sonra tek transaction'da demo şirketini (slug + `isDemo`) siler ve yeniden kurar. Kullanıcılar silinmez, `upsert` ile ad/unvan/fotoğraf/parola varsayılana döner; böylece açık oturumlar geçerli kalır ve aktif şirket çözümlemesi yeni şirkete düşer. Örnek verinin tarihleri her çağrıda `now` değerinden hesaplanır (eskiden modül yüklendiği güne sabitti; uzun çalışan sunucuda bayatlardı). Gerçek şirketlere dokunulmaz. `publicDemo` iken demo şirketine `DEMO_AI_LIMITS` uygulanır; AI koruması günlük istek/token limitlerine dayanır, çünkü `gemini-3.5-flash` için fiyat tanımlı olmadığından aylık bütçe tahmini maliyet saymaz.
+
+**Migration bağlantısı:** `prisma.config.ts` migration'lar için `DIRECT_URL`, yoksa `DATABASE_URL` kullanır (Neon'un havuzlu bağlantısı migration kilitleriyle uyumsuzdur). Uygulama her zaman `DATABASE_URL` kullanır.
+
 ## 10. Yerel geliştirme veritabanı
 
-Sistemde PostgreSQL kurulu olmayabileceği için `scripts/db-dev.ts`, `@embedded-postgres` paketindeki PostgreSQL 17 ikili dosyalarıyla yerel bir sunucu çalıştırır. PostgreSQL, ASCII dışı karakter içeren yollarla çalışamadığından ikili dosyalar ve veri klasörü `~/.project-ai-assistant/` altına kopyalanır. Windows'un Türkçe yerel ayar adı da aynı sorunu çıkardığı için veritabanı `UTF8` kodlama ve `C` yerel ayarıyla oluşturulur. Production ortamında yönetilen bir PostgreSQL kullanılmalıdır.
+Sistemde PostgreSQL kurulu olmayabileceği için `scripts/db-dev.ts`, `@embedded-postgres` paketindeki PostgreSQL 17 ikili dosyalarıyla yerel bir sunucu çalıştırır. PostgreSQL, ASCII dışı karakter içeren yollarla çalışamadığından ikili dosyalar ve veri klasörü `~/.project-ai-assistant/` altına kopyalanır. Windows'un Türkçe yerel ayar adı da aynı sorunu çıkardığı için veritabanı `UTF8` kodlama ve `C` yerel ayarıyla oluşturulur. Düzgün kapanmamış bir sunucu açılışta kurtarma yaptığı için başlatma betiği bağlantıyı 3 dakikaya kadar bekler; daha erken vazgeçmek kurtarmayı yarıda keserdi. Production ortamında yönetilen bir PostgreSQL kullanılmalıdır.
 
 ## 11. Bilinen sınırlamalar / sonraki adımlar
 
-- Uygulama API'lerindeki rate limiter ve kişisel hatırlatma sınırı süreç belleğindedir. Birden fazla sunucu örneğiyle çalışırken Redis gibi paylaşılan bir depoya taşınmalıdır (arayüz buna hazır).
+- Uygulama API'lerindeki rate limiter ve kişisel hatırlatma sınırı süreç belleğindedir. Birden fazla sunucu örneğiyle (ör. Vercel) çalışırken sınırlar örnek başına uygulanır; Redis gibi paylaşılan bir depoya taşınmalıdır (arayüz buna hazır).
 - E-posta gönderim altyapısı yok: davet bağlantıları yöneticiye gösterilir ve elle paylaşılır, e-posta doğrulaması kapalıdır.
 - `C` yerel ayarı nedeniyle veritabanı düzeyindeki metin sıralaması Türkçe alfabeye göre değildir; arama `lib/search.ts` varyantlarıyla telafi edilir. Production'da `tr-TR` ICU collation önerilir.
 - Şirket logosu ve profil fotoğrafları veritabanında data URL olarak saklanır; ölçeklenince nesne depolamaya taşınmalıdır.

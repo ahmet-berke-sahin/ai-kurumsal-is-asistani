@@ -13,6 +13,7 @@ import {
   SidebarTrigger,
 } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
+import { isDemoMode } from "@/lib/demo/guard";
 import { requirePageContext } from "@/lib/tenant/page";
 import { listUserCompanies } from "@/services/company.service";
 import { countUnread } from "@/services/notification.service";
@@ -41,6 +42,11 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
         <SidebarSession />
       </Suspense>
       <SidebarInset className="min-w-0">
+        {isDemoMode() && (
+          <p className="border-b border-brand/20 bg-brand/5 px-4 py-1.5 text-center text-xs text-foreground/80">
+            <strong className="font-semibold">Demo ortamı</strong> · Veriler her gece sıfırlanır (saat 03:00, TSİ) · Lütfen gerçek kişisel bilgi girmeyin
+          </p>
+        )}
         <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b bg-background/85 px-4 backdrop-blur supports-[backdrop-filter]:bg-background/70">
           <SidebarTrigger className="-ml-1" aria-label="Menüyü aç/kapat" />
           <Separator orientation="vertical" className="mr-1 data-[orientation=vertical]:h-4" />

@@ -96,7 +96,8 @@ curl -X POST https://<alan-adınız>/api/cron/reminders -H "Authorization: Beare
 
 ## Yayına alma notları
 
-- Yönetilen bir PostgreSQL kullanın; migration'ları `npm run db:deploy` ile uygulayın. Demo seed production'da çalışmaz.
+- Yönetilen bir PostgreSQL kullanın; migration'ları `npm run db:deploy` ile uygulayın. Demo seed production'da çalışmaz. Havuzlu bağlantı veren sağlayıcılarda (Neon) migration'lar için `DIRECT_URL` tanımlayın.
+- Vercel için hazır yapılandırma `vercel.json` içindedir (derlemede migration, zamanlanmış görevler). Adımlar: [DEPLOYMENT.md](DEPLOYMENT.md).
 - `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `NEXT_PUBLIC_APP_URL` ve seçilen AI sağlayıcısının anahtarını sunucu ortam değişkeni olarak tanımlayın; anahtarlar tarayıcıya gönderilmez.
 - API hız sınırı ve hatırlatma sınırı süreç belleğindedir; birden fazla sunucu örneğinde Redis gibi paylaşılan bir depoya taşınmalıdır.
 - Yanıtlara CSP, HSTS (production), `X-Frame-Options` ve diğer güvenlik başlıkları eklenir (`next.config.ts`).
@@ -125,6 +126,23 @@ Yalnızca `AI_PROVIDER` ile seçilen sağlayıcının anahtarı gerekir.
 
 > **Durum:** **Gemini** (`gemini-3.5-flash`) 16 Aralık 2026'da gerçek anahtarla **canlı test edildi**: iş kaydı analizi, asistan, rapor yorumu, toplantı özeti ve günlük değerlendirme çalışıyor. **OpenAI adaptörü canlı test edilmedi** (anahtar yok); varsayılan `gpt-4o-mini` modelinin hâlâ sunulduğu da doğrulanmadı. Otomatik testler gerçek sağlayıcıya hiç istek atmaz (test ortamında anahtarlar yok sayılır).
 
+## Canlı demo (herkese açık tanıtım)
+
+Proje, CV'de paylaşılabilecek herkese açık bir demo olarak yayına alınabilir. Ziyaretçiler giriş sayfasındaki
+**"Demoyu hemen deneyin"** düğmeleriyle kayıt olmadan Yönetici (Admin), Ekip Yöneticisi veya Çalışan rolüyle girer.
+
+Bu davranış `DEMO_MODE="true"` ile açılır ve yalnızca tanıtım kurulumu içindir:
+
+- Yeni kayıt kapalıdır; demo parolası tarayıcıya gönderilmez (giriş sunucuda yapılır).
+- Demo hesaplarının parolası, profili ve oturumları; demo şirketinin adı, logosu, rolleri, davetleri ve AI bütçesi değiştirilemez.
+  Görev, iş kaydı, proje, toplantı, not ve rapor oluşturmak serbesttir.
+- Veriler her gece 03:00'te (TSİ) `/api/cron/demo-reset` ile sıfırlanır.
+- Demo şirketinde hesap başına günde 25 AI isteği ve 60.000 token sınırı vardır.
+
+Adım adım kurulum (GitHub, Neon, Vercel): **[DEPLOYMENT.md](DEPLOYMENT.md)**.
+
+> **Durum:** Demo modu yerelde production derlemesiyle ve otomatik testlerle doğrulandı; **Vercel/Neon üzerinde henüz canlı çalıştırılmadı.**
+
 ## Demo hesapları (yalnızca yerel geliştirme)
 
 `npm run db:seed` komutu **Nova Teknoloji** demo şirketini oluşturur. Tüm hesapların parolası **`Demo1234!`**.
@@ -140,7 +158,7 @@ Mert, Burak ve Zeynep'in bulunduğu **Ürün Ekibi**'nin lideridir. Rolleri dene
 
 Seed ayrıca örnek veriler oluşturur: 4 proje, 23 görev, 15 iş kaydı, 6 toplantı, notlar ve birkaç bildirim. Geciken/yaklaşan görev ve toplantı hatırlatmaları seed'de yazılmaz; kullanıcı uygulamayı açtığında gerçek verilerden üretilir. Tarihler seed'in çalıştığı güne göre hesaplanır; dashboard her zaman güncel görünür. Seed'i tekrar çalıştırmak yalnızca demo şirketini silip yeniden oluşturur.
 
-Demo şirketi veritabanında `isDemo = true` ile işaretlenir. Seed betiği production ortamında çalışmayı reddeder.
+Demo şirketi ve demo kullanıcıları veritabanında `isDemo = true` ile işaretlenir. Seed betiği production ortamında çalışmayı reddeder. Herkese açık demoda bu hesaplar giriş sayfasındaki düğmelerle kullanılır; ayrıntılar yukarıdaki *Canlı demo* bölümünde.
 
 ## Testler ve kalite kontrolleri
 

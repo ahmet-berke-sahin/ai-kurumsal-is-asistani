@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { isDemoLockedCompany } from "@/lib/demo/guard";
+import { DemoLock, DemoNotice } from "@/components/demo/demo-lock";
 import { Suspense } from "react";
 import { Crown, SearchX } from "lucide-react";
 import { InviteMemberForm } from "@/components/company/invite-member-form";
@@ -42,7 +44,11 @@ async function MembersContent({ searchParams }: PageProps<"/sirket/calisanlar">)
   const isAdmin = can(ctx.role, "member:invite");
   const filters = parseFilters(await searchParams);
   const filtered = Boolean(filters.q || filters.role || filters.status);
-  const [members, invitations] = await Promise.all([listMembers(ctx, filters), isAdmin ? listInvitations(ctx) : Promise.resolve([])]);
+  const [members, invitations, locked] = await Promise.all([
+    listMembers(ctx, filters),
+    isAdmin ? listInvitations(ctx) : Promise.resolve([]),
+    isDemoLockedCompany(ctx.companyId),
+  ]);
 
   return (
     <>
@@ -53,7 +59,9 @@ async function MembersContent({ searchParams }: PageProps<"/sirket/calisanlar">)
             <CardDescription>Davet bağlantısı yalnızca belirttiğiniz e-posta adresiyle kayıtlı hesapta çalışır.</CardDescription>
           </CardHeader>
           <CardContent>
-            <InviteMemberForm />
+            <DemoLock locked={locked} message="Demoda yeni kayıt kapalı olduğu için davet oluşturulamaz. Gerçek kurulumda davet bağlantısı burada üretilir.">
+              <InviteMemberForm />
+            </DemoLock>
           </CardContent>
         </Card>
       )}
@@ -64,6 +72,9 @@ async function MembersContent({ searchParams }: PageProps<"/sirket/calisanlar">)
             {filtered ? `Sonuçlar (${members.length})` : `Üyeler (${members.length})`}
           </CardTitle>
           <MemberFilters />
+          {isAdmin && locked && (
+            <DemoNotice>Demo çalışanlarının rolü, durumu ve unvanı değiştirilemez: her ziyaretçi aynı rolleri deneyebilsin diye.</DemoNotice>
+          )}
         </CardHeader>
         {members.length === 0 ? (
           <EmptyState icon={SearchX} compact title="Eşleşen çalışan yok" description="Arama veya filtreleri değiştirin." />
@@ -99,7 +110,7 @@ async function MembersContent({ searchParams }: PageProps<"/sirket/calisanlar">)
                     <Badge variant={m.role === "ADMIN" ? "default" : "secondary"}>{ROLE_LABELS[m.role]}</Badge>
                     {m.status === "DISABLED" && <Badge variant="destructive">Devre dışı</Badge>}
                   </div>
-                  {isAdmin ? (
+                  {isAdmin && !locked ? (
                     <MemberActions memberId={m.id} name={m.user.name} role={m.role} status={m.status} jobTitle={m.jobTitle} self={self} />
                   ) : (
                     <span className="size-8 shrink-0" />

@@ -1,5 +1,6 @@
 import "server-only";
 import { writeAudit } from "@/lib/audit";
+import { assertNotDemoCompany } from "@/lib/demo/guard";
 import { prisma } from "@/lib/db/prisma";
 import { Errors } from "@/lib/errors";
 import type { AIOperation, Prisma } from "@/lib/generated/prisma/client";
@@ -228,6 +229,8 @@ export type MyAIUsage = Awaited<ReturnType<typeof myAiUsage>>;
 
 export async function updateAiBudget(actor: Actor, input: AIBudgetInput, meta: RequestMeta = {}, now = new Date()) {
   assertCan(actor, "ai:budget-manage");
+  // Demo limitleri ücretsiz sağlayıcı kotasını korur; ziyaretçi kaldıramaz.
+  await assertNotDemoCompany(actor.companyId, "Demo şirketinin AI bütçesi ve limitleri değiştirilemez.");
   const before = await budgetSettings(actor.companyId);
   const changed = Object.fromEntries(
     Object.entries(input).filter(([k, v]) => v !== undefined && before[k as keyof typeof before] !== v),
@@ -307,6 +310,7 @@ export async function listModelPrices(actor: Actor, now = new Date()) {
  */
 export async function setModelPrice(actor: Actor, input: ModelPriceInput, meta: RequestMeta = {}, now = new Date()) {
   assertCan(actor, "ai:budget-manage");
+  await assertNotDemoCompany(actor.companyId, "Demo şirketinde model fiyatı tanımlanamaz.");
   if (input.effectiveFrom > dayKey(now)) throw Errors.validation("Geçerlilik tarihi gelecekte olamaz.");
   const effectiveFrom = zonedToUtc(`${input.effectiveFrom}T00:00`);
   const c = actor.companyId;

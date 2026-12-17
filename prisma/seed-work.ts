@@ -5,18 +5,21 @@
  * Tüm tarihler seed'in çalıştığı güne göre hesaplanır; böylece demo
  * dashboard'u her zaman "bugün", "bu hafta" ve "geciken" verileri gösterir.
  */
-import type { PrismaClient, Priority, TaskStatus } from "../lib/generated/prisma/client";
+import type { Prisma, Priority, TaskStatus } from "../lib/generated/prisma/client";
 import { addDays, startOfDay } from "../lib/utils/dates";
 
 type Users = { selin: string; mert: string; burak: string; zeynep: string };
 
-const today = startOfDay(new Date());
-/** Bugünden `days` gün sonra (negatifse önce), İstanbul saatiyle `hour:minute`. */
-const at = (days: number, hour = 10, minute = 0) => new Date(addDays(today, days).getTime() + (hour * 60 + minute) * 60_000);
-/** PostgreSQL DATE sütunları için takvim günü (UTC gece yarısı). */
-const dateOnly = (days: number) => new Date(`${at(days, 12).toISOString().slice(0, 10)}T00:00:00.000Z`);
-
-export async function seedWorkData(prisma: PrismaClient, companyId: string, teamId: string, u: Users) {
+/**
+ * `now` her çağrıda verilir: sürekli çalışan bir sunucuda (gece sıfırlaması) "bugün"
+ * modül yüklendiği güne sabitlenmesin. `prisma` bir işlem (transaction) istemcisi de olabilir.
+ */
+export async function seedWorkData(prisma: Prisma.TransactionClient, companyId: string, teamId: string, u: Users, now = new Date()) {
+  const today = startOfDay(now);
+  /** Bugünden `days` gün sonra (negatifse önce), İstanbul saatiyle `hour:minute`. */
+  const at = (days: number, hour = 10, minute = 0) => new Date(addDays(today, days).getTime() + (hour * 60 + minute) * 60_000);
+  /** PostgreSQL DATE sütunları için takvim günü (UTC gece yarısı). */
+  const dateOnly = (days: number) => new Date(`${at(days, 12).toISOString().slice(0, 10)}T00:00:00.000Z`);
   // ------------------------------------------------------------------ Projeler
   const projectDefs = [
     {
@@ -251,8 +254,8 @@ export async function seedWorkData(prisma: PrismaClient, companyId: string, team
     type,
     title,
     body,
-    createdAt: new Date(Date.now() - hoursAgo * 3_600_000),
-    readAt: read ? new Date() : null,
+    createdAt: new Date(now.getTime() - hoursAgo * 3_600_000),
+    readAt: read ? now : null,
   });
   await prisma.notification.createMany({
     data: [

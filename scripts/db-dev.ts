@@ -111,7 +111,9 @@ async function ensureDatabases() {
   }
 }
 
-async function waitForServer(timeoutMs = 20_000) {
+// Düzgün kapanmamış bir sunucu açılışta kurtarma (fsync + redo) yapar; bu bir dakikayı aşabilir.
+// Süre dolmadan vazgeçmek kurtarmayı yarıda keser ve bir sonraki açılış yine baştan başlar.
+async function waitForServer(timeoutMs = 180_000) {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
     try {

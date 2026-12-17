@@ -10,7 +10,8 @@ import { FormField, fieldErrors } from "@/components/forms/form-field";
 import { authErrorMessage, signIn } from "@/lib/auth/auth-client";
 import { safeRedirectPath, signInSchema } from "@/lib/validations/auth";
 
-export function SignInForm() {
+/** `allowSignUp`: herkese açık demoda yeni kayıt kapalıdır, bağlantı gösterilmez. */
+export function SignInForm({ allowSignUp = true }: { allowSignUp?: boolean }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const next = safeRedirectPath(searchParams.get("next"));
@@ -71,6 +72,7 @@ export function SignInForm() {
         {pending && <Loader2 className="animate-spin" />}
         Giriş yap
       </Button>
+      {allowSignUp && (
       <p className="text-center text-sm text-muted-foreground">
         Hesabınız yok mu?{" "}
         <Link
@@ -80,6 +82,7 @@ export function SignInForm() {
           Kayıt olun
         </Link>
       </p>
+      )}
     </form>
   );
 }

@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db/prisma";
 import { writeAudit } from "@/lib/audit";
+import { assertNotDemoUser } from "@/lib/demo/guard";
 import { Errors } from "@/lib/errors";
 import type { UpdateProfileInput } from "@/lib/validations/account";
 import type { RequestMeta } from "@/services/company.service";
@@ -17,6 +18,7 @@ export async function getProfile(userId: string) {
 }
 
 export async function updateProfile(userId: string, input: UpdateProfileInput) {
+  await assertNotDemoUser(userId, "Demo hesabının adı ve unvanı değiştirilemez.");
   return prisma.user.update({
     where: { id: userId },
     data: { name: input.name, ...(input.jobTitle !== undefined && { jobTitle: input.jobTitle }) },
@@ -26,6 +28,7 @@ export async function updateProfile(userId: string, input: UpdateProfileInput) {
 
 /** Avatar, doğrulanmış küçük bir data URL olarak saklanır (ayrı dosya depolaması gerektirmez). */
 export async function setAvatar(userId: string, dataUrl: string | null) {
+  await assertNotDemoUser(userId, "Demo hesabının profil fotoğrafı değiştirilemez.");
   await prisma.user.update({ where: { id: userId }, data: { image: dataUrl } });
 }
 
@@ -41,6 +44,7 @@ export async function listSessions(userId: string, currentSessionId: string, now
 
 /** Kullanıcının kendi oturumlarından birini sonlandırır (mevcut oturum hariç). */
 export async function revokeSession(userId: string, currentSessionId: string, sessionId: string, meta?: RequestMeta) {
+  await assertNotDemoUser(userId, "Demo hesabında başka ziyaretçilerin oturumları kapatılamaz.");
   if (sessionId === currentSessionId) {
     throw Errors.conflict("Kullandığınız oturumu buradan sonlandıramazsınız; çıkış yapın.");
   }
@@ -52,6 +56,7 @@ export async function revokeSession(userId: string, currentSessionId: string, se
 
 /** Mevcut oturum dışındaki tüm oturumları kapatır. */
 export async function revokeOtherSessions(userId: string, currentSessionId: string, meta?: RequestMeta) {
+  await assertNotDemoUser(userId, "Demo hesabında başka ziyaretçilerin oturumları kapatılamaz.");
   const { count } = await prisma.session.deleteMany({ where: { userId, id: { not: currentSessionId } } });
   if (count > 0) {
     await writeAudit({ actorId: userId, action: "session.revoke_others", entityType: "Session", metadata: { count }, ...meta });
